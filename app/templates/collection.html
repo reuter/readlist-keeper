@@ -32,7 +32,7 @@
 
   <div class="grow" style="display: flex; flex-direction: column; gap: 16px">
     <div class="add" style="justify-content: space-between">
-      <h1>Collection <span class="muted" style="font-size: 18px; font-weight: 600">{{ totals.books }} issues · {{ totals.series }} series · {{ totals.read }} read</span></h1>
+      <h1>Collection <span class="muted" style="font-size: 18px; font-weight: 600">{{ totals.books }} issues · {{ totals.series }} series · {{ totals.read }} read{% if totals.outside %} · {{ totals.outside }} outside Komga{% endif %}</span></h1>
     </div>
     <form method="get" class="add">
       <input type="search" name="q" value="{{ p.q }}" placeholder="Search series or publisher" aria-label="Search series" style="flex: 1; min-width: 200px">
@@ -53,7 +53,7 @@
       <div class="covers wide">
         {% for it in items %}
         <a href="/series/{{ it.s.id }}">
-          <img src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">
+          {% if it.s.outside %}<div class="outsidecover big" aria-hidden="true">{{ it.s.title[:1] }}</div>{% else %}<img src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">{% endif %}
           <span><b>{{ it.s.title }}</b>{% if it.s.year %} ({{ it.s.year }}){% endif %}</span>
           <span class="small muted">{{ it.s.read_count }}/{{ it.s.books_count }} read</span>
         </a>
@@ -62,9 +62,9 @@
     {% else %}
       {% for it in items %}
       <a class="card seriesrow" href="/series/{{ it.s.id }}">
-        <img class="cover sm" src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">
+        {% if it.s.outside %}<div class="cover sm outsidecover" aria-hidden="true">{{ it.s.title[:1] }}</div>{% else %}<img class="cover sm" src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">{% endif %}
         <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
-          <div><b class="display" style="font-size: 17px">{{ it.s.title }}</b>
+          <div><b class="display" style="font-size: 17px">{{ it.s.title }}</b>{% if it.s.outside %} <span class="tag">Not in Komga</span>{% endif %}
             <span class="muted small">{% if it.s.year %}{{ it.s.year }} · {% endif %}{% if it.s.publisher %}{{ it.s.publisher }} · {% endif %}{{ it.s.books_count }} issue{{ 's' if it.s.books_count != 1 }}</span></div>
           <div class="strip" aria-hidden="true">{% for c in it.cells %}<i class="{{ c.cls }}" title="#{{ c.n }}"></i>{% endfor %}{% if it.more %}<span class="small muted">+{{ it.more }}</span>{% endif %}</div>
           <div class="small muted">{{ it.s.read_count }} read{% if it.s.in_progress_count %} · {{ it.s.in_progress_count }} in progress{% endif %}{% if it.lists %} · in {{ it.lists }} reading list{{ 's' if it.lists != 1 }}{% endif %}</div>

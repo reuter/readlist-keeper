@@ -221,3 +221,5 @@ td .chip + .chip { margin-left: 4px; }
 .subopt { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .subopt:has(input:checked) { border-color: var(--amber); background: var(--hl); }
 .subopt input { width: 18px; height: 18px; accent-color: var(--btn); }
+.outsidecover { display: flex; align-items: center; justify-content: center; font-family: Archivo, sans-serif; font-weight: 800; font-size: 26px; color: var(--pchipfg); background: var(--pchipbg); border: 1px solid var(--line); }
+.outsidecover.big { aspect-ratio: 2 / 3; border-radius: 6px; font-size: 42px; }

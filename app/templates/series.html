@@ -6,17 +6,17 @@
 {% if request.query_params.get('msg') %}<div class="card notice">{{ request.query_params.get('msg') }}</div>{% endif %}
 
 <section class="row" style="align-items: flex-start">
-  <img class="cover" style="width: 150px" src="/thumb/series/{{ s.id }}" alt="">
+  {% if s.outside %}<div class="cover outsidecover big" style="width: 150px" aria-hidden="true">{{ s.title[:1] }}</div>{% else %}<img class="cover" style="width: 150px" src="/thumb/series/{{ s.id }}" alt="">{% endif %}
   <div class="grow" style="display: flex; flex-direction: column; gap: 10px; flex-basis: 420px">
-    <div class="eyebrow">{% if s.publisher %}{{ s.publisher }} · {% endif %}{% if s.year %}{{ s.year }} · {% endif %}{{ s.books_count }} in Komga{% if s.total_count %} of {{ s.total_count }}{% endif %}</div>
+    <div class="eyebrow">{% if s.publisher %}{{ s.publisher }} · {% endif %}{% if s.year %}{{ s.year }} · {% endif %}{% if s.outside %}not in Komga · {{ s.books_count }} you have{% else %}{{ s.books_count }} in Komga{% if s.total_count %} of {{ s.total_count }}{% endif %}{% endif %}</div>
     <h1 style="font-size: 38px">{{ s.title }}</h1>
     {% if s.summary %}<p class="summary">{{ s.summary }}</p>{% endif %}
-    <div class="add">
+    {% if not s.outside %}<div class="add">
       <a class="btn primary" href="{{ komga_series_url(s.id) }}" target="_blank" rel="noopener">Open in Komga</a>
-    </div>
+    </div>{% endif %}
   </div>
   <div class="side stats" style="margin-top: 0">
-    <div class="stat" style="border-top-color: var(--have)"><b>{{ s.books_count }}</b><span>in Komga</span></div>
+    <div class="stat" style="border-top-color: var(--have)"><b>{{ s.books_count }}</b><span>{{ 'you have' if s.outside else 'in Komga' }}</span></div>
     <div class="stat" style="border-top-color: var(--read)"><b>{{ s.read_count }}</b><span>read</span></div>
     <div class="stat" style="border-top-color: var(--coming)"><b>{{ coming }}</b><span>on the way</span></div>
     <div class="stat"><b>{{ missing }}</b><span>missing from your lists</span></div>
@@ -64,7 +64,7 @@
         {% if t.book_id %}
           <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %}">#{{ t.n }}<span>{{ t.label }}{% if t.copies %} +{{ t.copies|length }}{% endif %}</span></a>
         {% else %}
-          <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}</span></a>
+          <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}{% if t.copies and t.cls == 'read' %} · {{ FORMATS.get(t.copies[0].format, ('', 'Owned'))[1] }}{% endif %}</span></a>
         {% endif %}
       {% else %}
         <p class="muted">No issues yet.</p>
@@ -75,7 +75,7 @@
   <aside class="side" style="display: flex; flex-direction: column; gap: 16px">
     <section class="card">
       <h3>Your copies</h3>
-      <div class="todo"><i style="background: var(--read)"></i><div><b>{{ s.books_count }} digital issue{{ 's' if s.books_count != 1 }}</b><br><span class="small muted">In Komga{% if s.cv_volume_id %} · <a href="https://comicvine.gamespot.com/volume/4050-{{ s.cv_volume_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}</span></div></div>
+      {% if not s.outside %}<div class="todo"><i style="background: var(--read)"></i><div><b>{{ s.books_count }} digital issue{{ 's' if s.books_count != 1 }}</b><br><span class="small muted">In Komga{% if s.cv_volume_id %} · <a href="https://comicvine.gamespot.com/volume/4050-{{ s.cv_volume_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}</span></div></div>{% endif %}
       {% for bd in bundles %}<div class="todo"><i style="background: var(--amber)"></i><div><a href="/bundles/{{ bd.id }}"><b>{{ bd.title }}</b></a><br><span class="small muted">{{ bd['items']|length }} issues{% if bd.format %} · {{ FORMATS.get(bd.format, ('', 'Komga file'))[1] }}{% endif %}</span></div></div>{% endfor %}
       {% if elsewhere %}<div class="todo"><i style="background: var(--pchipfg)"></i><div><b>{{ elsewhere }} owned elsewhere</b><br><span class="small muted">Kindle, stores or your shelf — these won't be downloaded</span></div></div>{% endif %}
     </section>

@@ -25,6 +25,61 @@ def _num(n: str | None) -> float:
     return float(m.group(0)) if m else 1e9
 
 
+def outside_series() -> list[dict]:
+    """Series you have only outside Komga (store, shelf, library) or have read elsewhere.
+    Built from reading-list issues, so they look like Komga series rows (id "cv:<ComicVine volume>")."""
+    with db.conn() as c:
+        in_komga = {r[0] for r in c.execute("SELECT cv_volume_id FROM series WHERE cv_volume_id IS NOT NULL")}
+        in_komga |= {r[0] for r in c.execute(
+            "SELECT DISTINCT cv_series_id FROM entries WHERE komga_book_id IS NOT NULL AND cv_series_id IS NOT NULL")}
+        copies = {}
+        for r in c.execute("SELECT issue_key, format, created FROM copies"):
+            copies.setdefault(r["issue_key"], []).append(r)
+        reads = {r["issue_key"]: r["read_at"] for r in c.execute("SELECT * FROM reads")}
+        keys = set(copies) | set(reads)
+        if not keys:
+            return []
+        ents = []
+        kl = list(keys)
+        for i in range(0, len(kl), 500):
+            part = kl[i:i + 500]
+            ents += c.execute(f"SELECT * FROM entries WHERE cv_issue_id IN ({','.join('?' * len(part))}) "
+                              f"AND cv_series_id IS NOT NULL", part).fetchall()
+    groups = defaultdict(lambda: {"issues": {}, "lists": set()})
+    for e in ents:
+        if e["cv_series_id"] in in_komga:
+            continue
+        g = groups[e["cv_series_id"]]
+        g["name"], g["year"] = e["series"], e["volume"] or e["year"]
+        g["issues"][e["cv_issue_id"]] = e["number"]
+        g["lists"].add(e["list_id"])
+    out = []
+    for cvid, g in groups.items():
+        issue_keys = list(g["issues"])
+        read = sum(1 for k in issue_keys if k in reads)
+        created = min((cp["created"] for k in issue_keys for cp in copies.get(k, [])), default=None)
+        last = max((reads[k] for k in issue_keys if k in reads), default=None)
+        cells = sorted(({"n": g["issues"][k], "cls": "read" if k in reads else "unread"} for k in issue_keys),
+                       key=lambda x: _num(x["n"]))
+        out.append({
+            "id": f"cv:{cvid}", "title": g["name"], "title_sort": g["name"], "publisher": "", "year": g["year"],
+            "summary": "", "books_count": len(issue_keys), "read_count": read, "unread_count": len(issue_keys) - read,
+            "in_progress_count": 0, "total_count": None, "cv_volume_id": cvid, "created": created,
+            "last_read": last, "outside": True, "cells": cells, "lists": len(g["lists"]),
+        })
+    return out
+
+
+def _status_ok(r, status: str) -> bool:
+    if status == "unread":
+        return r["read_count"] == 0 and r["in_progress_count"] == 0
+    if status == "progress":
+        return r["in_progress_count"] > 0 or 0 < r["read_count"] < r["books_count"]
+    if status == "read":
+        return r["books_count"] > 0 and r["read_count"] == r["books_count"]
+    return True
+
+
 def collection(q: str = "", status: str = "all", inlist: bool = False, publisher: str = "",
                sort: str = "name", page: int = 1) -> dict:
     where, args = ["1=1"], []
@@ -38,16 +93,42 @@ def collection(q: str = "", status: str = "all", inlist: bool = False, publisher
         args.append(publisher)
     if inlist:
         where.append("s.id IN (SELECT b.series_id FROM entries e JOIN books b ON b.id = e.komga_book_id)")
-    order = SORTS.get(sort, SORTS["name"])[1]
     w = " AND ".join(where)
+    outside = outside_series()
     with db.conn() as c:
-        total = c.execute(f"SELECT COUNT(*) FROM series s WHERE {w}", args).fetchone()[0]
-        rows = c.execute(f"SELECT * FROM series s WHERE {w} ORDER BY {order} LIMIT ? OFFSET ?",
-                         args + [PAGE_SIZE, (page - 1) * PAGE_SIZE]).fetchall()
-        ids = [r["id"] for r in rows]
-        strips = defaultdict(list)
-        lists_using = defaultdict(set)
-        if ids:
+        komga_rows = [dict(r) for r in c.execute(f"SELECT * FROM series s WHERE {w}", args)]
+        totals = dict(c.execute("SELECT COUNT(*) AS series, COALESCE(SUM(books_count),0) AS books, "
+                                "COALESCE(SUM(read_count),0) AS read FROM series").fetchone())
+        publishers = c.execute("SELECT publisher, COUNT(*) AS n FROM series WHERE publisher != '' "
+                               "GROUP BY publisher ORDER BY n DESC LIMIT 12").fetchall()
+        counts = {k: c.execute(f"SELECT COUNT(*) FROM series s WHERE {v[1] or '1=1'}").fetchone()[0]
+                  for k, v in STATUS_FILTERS.items()}
+    for o in outside:
+        totals["series"] += 1
+        totals["books"] += o["books_count"]
+        totals["read"] += o["read_count"]
+        for k in counts:
+            counts[k] += _status_ok(o, k)
+    totals["outside"] = len(outside)
+    ql = q.strip().lower()
+    matching_outside = [o for o in outside if (not ql or ql in o["title"].lower()) and _status_ok(o, status)
+                        and not publisher and (not inlist or o["lists"])]
+    rows = komga_rows + matching_outside
+    keyf = {
+        "name": (lambda r: (r["title_sort"] or "").lower(), False),
+        "recent": (lambda r: r["created"] or "", True),
+        "lastread": (lambda r: r["last_read"] or "", True),
+        "size": (lambda r: r["books_count"] or 0, True),
+    }.get(sort, None) or (lambda r: (r["title_sort"] or "").lower(), False)
+    rows.sort(key=keyf[0], reverse=keyf[1])
+    total = len(rows)
+    rows = rows[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]
+
+    ids = [r["id"] for r in rows if not r.get("outside")]
+    strips = defaultdict(list)
+    lists_using = defaultdict(set)
+    if ids:
+        with db.conn() as c:
             ph = ",".join("?" * len(ids))
             for b in c.execute(f"SELECT series_id, number, read, page FROM books WHERE series_id IN ({ph}) "
                                f"ORDER BY number_sort", ids):
@@ -55,28 +136,38 @@ def collection(q: str = "", status: str = "all", inlist: bool = False, publisher
             for r in c.execute(f"SELECT DISTINCT b.series_id, e.list_id FROM entries e JOIN books b "
                                f"ON b.id = e.komga_book_id WHERE b.series_id IN ({ph})", ids):
                 lists_using[r["series_id"]].add(r["list_id"])
-        totals = c.execute("SELECT COUNT(*) AS series, COALESCE(SUM(books_count),0) AS books, "
-                           "COALESCE(SUM(read_count),0) AS read FROM series").fetchone()
-        publishers = c.execute("SELECT publisher, COUNT(*) AS n FROM series WHERE publisher != '' "
-                               "GROUP BY publisher ORDER BY n DESC LIMIT 12").fetchall()
-        counts = {k: c.execute(f"SELECT COUNT(*) FROM series s WHERE {v[1] or '1=1'}").fetchone()[0]
-                  for k, v in STATUS_FILTERS.items()}
     items = []
     for r in rows:
-        cells = [{"n": b["number"], "cls": "read" if b["read"] else ("reading" if b["page"] else "unread")}
-                 for b in strips[r["id"]]]
-        items.append({"s": r, "cells": cells[:120], "more": max(0, len(cells) - 120),
-                      "lists": len(lists_using[r["id"]]),
+        if r.get("outside"):
+            cells, n_lists = r["cells"], r["lists"]
+        else:
+            cells = [{"n": b["number"], "cls": "read" if b["read"] else ("reading" if b["page"] else "unread")}
+                     for b in strips[r["id"]]]
+            n_lists = len(lists_using[r["id"]])
+        items.append({"s": r, "cells": cells[:120], "more": max(0, len(cells) - 120), "lists": n_lists,
                       "pct": round(100 * r["read_count"] / r["books_count"]) if r["books_count"] else 0})
     return {"items": items, "total": total, "page": page, "pages": max(1, -(-total // PAGE_SIZE)),
             "totals": totals, "publishers": publishers, "counts": counts}
 
 
 def series_detail(series_id: str) -> dict | None:
+    if series_id.startswith("cv:"):
+        s = next((o for o in outside_series() if o["id"] == series_id), None)
+        if not s:   # nothing owned yet, but the series may still be in a reading list
+            with db.conn() as c:
+                e = c.execute("SELECT * FROM entries WHERE cv_series_id=? LIMIT 1", (series_id[3:],)).fetchone()
+            if not e:
+                return None
+            s = {"id": series_id, "title": e["series"], "year": e["volume"] or e["year"], "publisher": "",
+                 "summary": "", "books_count": 0, "read_count": 0, "total_count": None,
+                 "cv_volume_id": series_id[3:], "outside": True}
+    else:
+        s = None
     with db.conn() as c:
-        s = c.execute("SELECT * FROM series WHERE id = ?", (series_id,)).fetchone()
-        if not s:
-            return None
+        if s is None:
+            s = c.execute("SELECT * FROM series WHERE id = ?", (series_id,)).fetchone()
+            if not s:
+                return None
         books = c.execute("SELECT * FROM books WHERE series_id = ? ORDER BY number_sort", (series_id,)).fetchall()
         book_ids = [b["id"] for b in books]
         cv_series = set()
