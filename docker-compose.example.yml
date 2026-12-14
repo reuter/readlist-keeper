@@ -1,0 +1,34 @@
+# Readlist Keeper — example stack (Portainer: Stacks > Add stack > Web editor).
+# Put the secret values in Portainer's "Environment variables" section under the editor,
+# not in this text. ${NAME} below is filled in from there.
+services:
+  readlist-keeper:
+    image: ghcr.io/reuter/readlist-keeper:latest
+    container_name: readlist-keeper
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    volumes:
+      - ${DATA_PATH}:/data                     # app database (any empty folder)
+      - ${COMICS_PATH}:/comics:ro              # optional: read ComicInfo.xml straight from the files
+    environment:
+      TZ: ${TZ:-UTC}
+      PUID: ${PUID:-1000}                      # the user that should own the data folder
+      PGID: ${PGID:-1000}
+
+      KOMGA_URL: ${KOMGA_URL}                  # e.g. http://<nas-ip>:25600
+      KOMGA_API_KEY: ${KOMGA_API_KEY}
+      # KOMGA_PUBLIC_URL: https://komga.example.com
+
+      MYLAR_URL: ${MYLAR_URL}                  # e.g. http://<nas-ip>:8090
+      MYLAR_API_KEY: ${MYLAR_API_KEY}
+      # MYLAR_PUBLIC_URL: https://mylar.example.com
+
+      KOMGA_PATH_PREFIX: ${KOMGA_PATH_PREFIX:-/data}   # library root as Komga sees it
+      LOCAL_PATH_PREFIX: /comics
+
+      SYNC_MINUTES: "30"
+      MAX_SERIES_ADDS_PER_SYNC: "5"
+      MAX_ISSUE_QUEUES_PER_SYNC: "15"
+      WANT_WINDOW: "0"
+      RETRY_HOURS: "72"

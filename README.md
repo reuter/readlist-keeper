@@ -1,0 +1,47 @@
+# Readlist Keeper
+
+Self-hosted comic reading lists for **Komga** + **Mylar3**. Add a reading list once and it:
+
+1. **Matches** every issue in the list to a book in Komga, using the ComicVine issue ID first (from Komga's metadata links or the file's ComicInfo.xml), then series name + start year + number as a fallback.
+2. **Asks Mylar3** for whatever is missing: it adds the series if Mylar doesn't have it, then queues just the issues the list needs. Issues Mylar already wants, is downloading or has are left alone.
+3. **Keeps an ordered read list in Komga** that grows as new issues land.
+4. **Shows what to read next**: the next issue you own and haven't read, how many in a row are ready, and what the next gap is waiting on.
+
+Reading lists come from `.cbl` files, such as the ones in [CBL-ReadingLists](https://github.com/DieselTech/CBL-ReadingLists).
+
+## Install (Docker)
+
+The image is built automatically from this repo: `ghcr.io/reuter/readlist-keeper:latest`.
+
+1. **Komga API key:** **My Account > API Keys**, from your own admin user (the app reports that user's read progress).
+2. **Mylar3 API key:** **Settings > Web Interface > API**, enable, then **Generate**. In Mylar, also turn off auto-wanting every issue of newly added series (`AUTOWANT_ALL`), and keep ComicTagger metadata tagging on.
+3. Create an empty folder for the app's data.
+4. Portainer: **Stacks > Add stack > Web editor**, paste [`docker-compose.example.yml`](docker-compose.example.yml), and fill in the values from [`.env.example`](.env.example) under **Environment variables**. With plain Docker Compose, copy the two files to `docker-compose.yml` and `.env` (both are git-ignored).
+5. Open `http://<your-server>:8099`. The app has no login of its own, so keep it on your LAN or behind an authenticating proxy.
+
+### Updating
+- **Portainer:** open the stack, choose **Update the stack**, and tick **Re-pull image and redeploy**.
+- **Automatic:** run [Watchtower](https://containrrr.dev/watchtower/), or use a Portainer stack webhook.
+
+To pin a version instead of `latest`, use a release tag such as `:1.0.0`.
+
+## Using it
+New lists start with **auto-download off**: check the first sync, fix anything under **Needs a look**, then switch it on.
+
+| Status | Meaning |
+|---|---|
+| Read / Reading / Ready to read | In Komga, with your progress |
+| Searching / Downloading / Adding series / Queued | Mylar is working on it |
+| Downloaded – not matched | Mylar has the file but it couldn't be placed in Komga. Use **I have this** once; it's remembered for every list. |
+| Missing | Not in Komga, and auto-download is off |
+| Skipped | Ignored for progress and downloads |
+
+## Settings
+All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
+
+## Development
+```
+pip install -r requirements.txt
+DATA_DIR=./data KOMGA_URL=... KOMGA_API_KEY=... python -m uvicorn app.main:app --reload --port 8099
+```
+Every push to `main` builds and publishes `:latest` (see `.github/workflows/docker-publish.yml`). Pushing a tag like `v1.0.0` also publishes `:1.0.0`.

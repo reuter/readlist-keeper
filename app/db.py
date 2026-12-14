@@ -1,0 +1,97 @@
+"""SQLite storage. One small file in DATA_DIR."""
+import os
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from .config import settings
+
+_lock = threading.RLock()
+_path = None
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS lists (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    source_url TEXT,
+    cbl_hash TEXT,
+    komga_readlist_id TEXT,
+    komga_readlist_books TEXT,
+    auto_fetch INTEGER NOT NULL DEFAULT 0,
+    sync_readlist INTEGER NOT NULL DEFAULT 1,
+    last_fetched TEXT,
+    created TEXT
+);
+CREATE TABLE IF NOT EXISTS entries (
+    id INTEGER PRIMARY KEY,
+    list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    series TEXT, volume TEXT, number TEXT, year TEXT,
+    cv_series_id TEXT, cv_issue_id TEXT,
+    skip INTEGER NOT NULL DEFAULT 0,
+    komga_book_id TEXT, matched_by TEXT,
+    status TEXT, detail TEXT,
+    UNIQUE(list_id, position)
+);
+CREATE INDEX IF NOT EXISTS ix_entries_list ON entries(list_id, position);
+CREATE TABLE IF NOT EXISTS mappings (
+    cv_issue_id TEXT PRIMARY KEY,
+    komga_book_id TEXT NOT NULL,
+    created TEXT
+);
+CREATE TABLE IF NOT EXISTS mylar_actions (
+    kind TEXT NOT NULL, cv_id TEXT NOT NULL, at TEXT NOT NULL,
+    PRIMARY KEY (kind, cv_id)
+);
+CREATE TABLE IF NOT EXISTS book_cache (
+    book_id TEXT PRIMARY KEY, file_key TEXT, cv_issue_id TEXT
+);
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS log (
+    id INTEGER PRIMARY KEY, at TEXT, level TEXT, msg TEXT
+);
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def init(path: str | None = None):
+    global _path
+    _path = path or os.path.join(settings.DATA_DIR, "readlist-keeper.db")
+    os.makedirs(os.path.dirname(_path), exist_ok=True)
+    with conn() as c:
+        c.executescript(SCHEMA)
+
+
+@contextmanager
+def conn():
+    with _lock:
+        c = sqlite3.connect(_path, timeout=30)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys=ON")
+        try:
+            yield c
+            c.commit()
+        finally:
+            c.close()
+
+
+def log(msg: str, level: str = "info"):
+    print(f"[{level}] {msg}", flush=True)
+    with conn() as c:
+        c.execute("INSERT INTO log(at, level, msg) VALUES (?,?,?)", (now(), level, msg))
+        c.execute("DELETE FROM log WHERE id < (SELECT MAX(id) - 1000 FROM log)")
+
+
+def kv_get(k: str, default=None):
+    with conn() as c:
+        r = c.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return r["v"] if r else default
+
+
+def kv_set(k: str, v):
+    with conn() as c:
+        c.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, str(v)))

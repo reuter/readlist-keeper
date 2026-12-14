@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ lst.name }} · Readlist Keeper{% endblock %}
+{% block content %}
+<p class="small"><a href="/">← All lists</a></p>
+<section class="card">
+  <div class="card-head">
+    <h2>{{ lst.name }}</h2>
+    {% if lst.komga_readlist_id %}<a class="tag link" href="{{ settings.komga_link_base }}/readlists/{{ lst.komga_readlist_id }}" target="_blank">Komga read list ↗</a>{% endif %}
+  </div>
+  <div class="bar">
+    <span class="seg read" style="width:{{ s.pct_read }}%"></span>
+    <span class="seg owned" style="width:{{ s.pct_owned - s.pct_read }}%"></span>
+    <span class="seg coming" style="width:{{ s.pct_coming }}%"></span>
+  </div>
+  <div class="legend small">
+    <span><i class="sw read"></i>{{ s.read }} read</span>
+    <span><i class="sw owned"></i>{{ s.owned - s.read }} ready</span>
+    <span><i class="sw coming"></i>{{ s.coming }} on the way</span>
+    <span><i class="sw"></i>{{ s.missing }} missing</span>
+    <span class="muted">of {{ s.total }}</span>
+  </div>
+
+  <form method="post" action="/lists/{{ lst.id }}/settings" class="toggles">
+    <label><input type="checkbox" name="auto_fetch" value="1" {% if lst.auto_fetch %}checked{% endif %} onchange="this.form.submit()">
+      Auto-download missing issues with Mylar
+      <span class="muted small">{% if settings.WANT_WINDOW %}(next {{ settings.WANT_WINDOW }} missing issues at a time){% else %}(every missing issue){% endif %}</span></label>
+    <label><input type="checkbox" name="sync_readlist" value="1" {% if lst.sync_readlist %}checked{% endif %} onchange="this.form.submit()">
+      Keep a matching, ordered read list in Komga <span class="muted small">(Komga web reader, Komelia and Mihon show it; Apex doesn't support read lists yet)</span></label>
+  </form>
+  <p class="small muted">
+    {% if lst.source_url %}Source: <a href="{{ lst.source_url }}" target="_blank">link</a> · checked {{ lst.last_fetched|when }}{% else %}Uploaded file{% endif %}
+  </p>
+</section>
+
+<nav class="filters">
+  {% for key, _ in FILTERS.items() %}
+    <a href="?f={{ key }}" class="{% if key == f %}active{% endif %}">{{ {'all':'All','owned':'Owned','unread':'Ready to read','coming':'On the way','missing':'Missing','attention':'Needs a look','skipped':'Skipped'}[key] }} <span class="muted">{{ fcounts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+<table class="entries">
+  <thead><tr><th>#</th><th>Issue</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+  <tr id="e{{ e.id }}" class="st-{{ e.status }}">
+    <td class="muted">{{ e.position }}</td>
+    <td>
+      {% if e.komga_book_id %}<a href="{{ settings.komga_link_base }}/book/{{ e.komga_book_id }}" target="_blank">{{ label(e) }}</a>{% else %}{{ label(e) }}{% endif %}
+      <div class="muted small">{{ e.year }}{% if e.matched_by %} · matched by {{ {'cv':'ComicVine ID','file':'file tags','name':'name + year','name?':'name only (check)','manual':'you'}.get(e.matched_by, e.matched_by) }}{% endif %}
+        {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %} · <a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank">ComicVine</a>{% endif %}
+        {% if e.cv_series_id and settings.MYLAR_API_KEY %} · <a href="{{ settings.mylar_link_base }}/comicDetails?ComicID={{ e.cv_series_id }}" target="_blank">Mylar</a>{% endif %}
+      </div>
+    </td>
+    <td><span class="chip {{ e.status }}">{{ STATUS_LABEL.get(e.status, e.status) }}</span>
+      {% if e.detail %}<div class="muted small">{{ e.detail }}</div>{% endif %}</td>
+    <td class="actions">
+      {% if e.matched_by == 'manual' %}
+        <form method="post" action="/entries/{{ e.id }}/unmap"><button class="btn small ghost">Unmap</button></form>
+      {% elif e.status not in ('read','reading','unread','skipped') %}
+        <a class="btn small" href="/entries/{{ e.id }}/map">I have this</a>
+      {% elif e.matched_by == 'name?' %}
+        <a class="btn small ghost" href="/entries/{{ e.id }}/map">Fix match</a>
+      {% endif %}
+      <form method="post" action="/entries/{{ e.id }}/skip"><input type="hidden" name="back" value="/lists/{{ lst.id }}?f={{ f }}#e{{ e.id }}">
+        <button class="btn small ghost">{% if e.skip %}Unskip{% else %}Skip{% endif %}</button></form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">Nothing here.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<form method="post" action="/lists/{{ lst.id }}/delete" onsubmit="return confirm('Remove this list from Readlist Keeper? Your files and the Komga read list stay.')">
+  <button class="btn ghost danger small">Remove list</button>
+</form>
+{% endblock %}

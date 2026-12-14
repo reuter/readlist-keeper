@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="small"><a href="/lists/{{ e.list_id }}#e{{ e.id }}">← Back to list</a></p>
+<section class="card">
+  <h2>Which file is {{ label(e) }}?</h2>
+  <p class="muted small">Cover date {{ e.year }}.
+    {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %}<a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank">See it on ComicVine</a> to compare covers.{% endif %}
+    Your pick is remembered for every list that includes this issue.</p>
+  <form method="get" class="add">
+    <input name="q" value="{{ q }}" placeholder="Search Komga">
+    <button class="btn">Search</button>
+  </form>
+  {% if err %}<div class="banner error">{{ err }}</div>{% endif %}
+  <div class="grid">
+  {% for b in results %}
+    <form method="post" class="pick">
+      <input type="hidden" name="book_id" value="{{ b.id }}">
+      <img src="/thumb/{{ b.id }}" alt="" loading="lazy">
+      <div class="small"><b>{{ b.seriesTitle }}</b> #{{ b.metadata.number }}</div>
+      <div class="muted small">{{ b.metadata.releaseDate or '' }} · {{ b.name }}</div>
+      <button class="btn small primary">This one</button>
+    </form>
+  {% else %}
+    <p class="muted">No matches. Try fewer words, e.g. just the series name.</p>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

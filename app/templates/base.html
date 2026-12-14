@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Readlist Keeper{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Readlist Keeper</a>
+  <nav>
+    <span class="muted small">
+      {% if kv('sync_state') == 'running' %}<span class="dot busy"></span> Syncing…
+      {% else %}Last sync {{ kv('last_sync')|when }}{% endif %}
+    </span>
+    <form method="post" action="/sync"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn small">Sync now</button></form>
+    <a class="small" href="/log">Activity</a>
+  </nav>
+</header>
+{% if kv('last_error') %}<div class="banner error">Last sync failed: {{ kv('last_error') }}</div>{% endif %}
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

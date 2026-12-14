@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+{% if request.query_params.get('err') %}<div class="banner error">{{ request.query_params.get('err') }}</div>{% endif %}
+
+{% for l, s in cards %}
+<section class="card">
+  <div class="card-head">
+    <h2><a href="/lists/{{ l.id }}">{{ l.name }}</a></h2>
+    <div class="tags">
+      {% if l.auto_fetch %}<span class="tag on">Auto-download on</span>{% else %}<span class="tag">Auto-download off</span>{% endif %}
+      {% if l.komga_readlist_id %}<a class="tag link" href="{{ settings.komga_link_base }}/readlists/{{ l.komga_readlist_id }}" target="_blank">Komga read list ↗</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="bar" title="{{ s.read }} read · {{ s.owned }} owned · {{ s.coming }} on the way · {{ s.total }} total">
+    <span class="seg read" style="width:{{ s.pct_read }}%"></span>
+    <span class="seg owned" style="width:{{ s.pct_owned - s.pct_read }}%"></span>
+    <span class="seg coming" style="width:{{ s.pct_coming }}%"></span>
+  </div>
+  <div class="legend small">
+    <span><i class="sw read"></i>{{ s.read }} read</span>
+    <span><i class="sw owned"></i>{{ s.owned - s.read }} ready</span>
+    <span><i class="sw coming"></i>{{ s.coming }} on the way</span>
+    <span><i class="sw"></i>{{ s.missing }} missing</span>
+    <span class="muted">of {{ s.total }}</span>
+  </div>
+
+  <div class="next">
+    {% set nr = s.next_readable %}
+    {% if nr %}
+      <img class="cover" src="/thumb/{{ nr.komga_book_id }}" alt="" loading="lazy" onerror="this.style.display='none'">
+      <div>
+        <div class="eyebrow">{% if nr.status == 'reading' %}Keep reading{% else %}Read next{% endif %}</div>
+        <div class="big">{{ label(nr) }}</div>
+        <div class="muted small">#{{ nr.position }} in the list ·
+          {% if s.streak > 1 %}{{ s.streak }} issues in a row ready before the next gap{% else %}next issue after this isn't here yet{% endif %}
+        </div>
+        <a class="btn primary" href="{{ settings.komga_link_base }}/book/{{ nr.komga_book_id }}" target="_blank">Open in Komga</a>
+      </div>
+    {% elif s.total and s.read == s.total %}
+      <div class="big">All done. 🎉</div>
+    {% else %}
+      <div class="muted">Nothing ready to read yet{% if not l.auto_fetch %} — turn on auto-download to start fetching{% endif %}.</div>
+    {% endif %}
+  </div>
+  {% if s.up_next and s.up_next.status not in ('reading','unread') %}
+    <div class="gap small">Waiting on: <b>{{ label(s.up_next) }}</b> — {{ STATUS_LABEL.get(s.up_next.status, s.up_next.status) }}{% if s.up_next.detail %} · {{ s.up_next.detail }}{% endif %}</div>
+  {% endif %}
+  {% if s.counts.get('downloaded') or s.counts.get('error') %}
+    <a class="gap warn small" href="/lists/{{ l.id }}?f=attention">{{ (s.counts.get('downloaded',0) + s.counts.get('error',0)) }} issue(s) need a look →</a>
+  {% endif %}
+</section>
+{% else %}
+<section class="card empty">
+  <h2>Add your first reading list</h2>
+  <p class="muted">Find one in the <a href="https://github.com/DieselTech/CBL-ReadingLists" target="_blank">CBL-ReadingLists repo</a>, open the .cbl file, and paste its link below.</p>
+</section>
+{% endfor %}
+
+<section class="card">
+  <h3>Add a reading list</h3>
+  <form method="post" action="/lists" enctype="multipart/form-data" class="add">
+    <input name="url" type="url" placeholder="https://github.com/DieselTech/CBL-ReadingLists/blob/main/…/List.cbl">
+    <span class="muted small">or</span>
+    <input name="file" type="file" accept=".cbl,.json">
+    <button class="btn primary">Add list</button>
+  </form>
+  <p class="muted small">Lists added by link are re-checked every {{ settings.LIST_REFRESH_HOURS }} hours. New lists start with auto-download <b>off</b> so you can look first.</p>
+</section>
+
+<section class="card">
+  <h3>Recent activity</h3>
+  <ul class="log">{% for r in log %}<li class="{{ r.level }}"><span class="muted">{{ r.at|when }}</span> {{ r.msg }}</li>{% endfor %}</ul>
+  <p class="small muted">Komga: {{ kv('komga_books', '?') }} books, {{ kv('komga_books_with_cv', '?') }} carry a ComicVine ID.</p>
+</section>
+{% endblock %}

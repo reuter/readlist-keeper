@@ -1,0 +1,24 @@
+# secrets and local settings
+.env
+*.env
+!.env.example
+docker-compose.yml
+docker-compose.override.yml
+
+# app data
+data/
+*.db
+*.db-*
+*.sqlite*
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
