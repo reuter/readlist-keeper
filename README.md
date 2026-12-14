@@ -42,6 +42,11 @@ Use **Edit** on any reading-list issue, or **Update issues** on a series page fo
 - **Borrowed** (Libby, Hoopla): you can read it, but it isn't owned, so it still downloads if auto-download is on.
 - **Read / not read**: for issues in Komga this changes Komga's read status (so readers like Apex see it); otherwise it's recorded here as read elsewhere.
 
+### Trades and stand-ins
+- **Group as a trade or collection** (series page): name a run of issues, e.g. *Epic Collection: Master of the Mystic Arts* covering #110–146, and say how you have it. Owning it makes every issue owned; it shows as one row in reading lists, and **Mark all read** covers the lot.
+- **Link a Komga file** to a collection if you have it as one digital file. Your Komga read lists then show the file in place of its issues, and read status flows both ways: finishing the file marks the issues read, and reading every issue marks the file read. Un-reads aren't passed on.
+- **Read another issue instead…** (Edit menu): e.g. *Doctor Strange: Season One* in place of *Strange Tales #115*. The replaced issue shows as **Covered**: not downloaded and left out of progress, unless you get or read it anyway.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 

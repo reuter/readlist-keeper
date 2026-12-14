@@ -30,6 +30,26 @@
       <button class="btn small primary">Add</button>
     </form>
 
+    {% set k = issue_key(e) %}
+    <div class="menuhead">Stand-ins</div>
+    {% if covered_map.get(k) %}
+      <form method="post" action="/bundles/{{ covered_map[k].id }}/delete" class="menurow">
+        <input type="hidden" name="back" value="{{ back }}">
+        <span class="small">Covered by <b>{{ covered_map[k].title }}</b></span><button class="linkbtn">Undo</button>
+      </form>
+    {% else %}
+      <a class="menuitem" href="/entries/{{ e.id }}/substitute">Read another issue instead…</a>
+    {% endif %}
+    {% for sb in subs_by.get(k, []) %}
+      <form method="post" action="/bundles/{{ sb.id }}/delete" class="menurow">
+        <input type="hidden" name="back" value="{{ back }}">
+        <span class="small">Read instead of <b>{{ labels.get(sb['items'][0], 'another issue') }}</b></span><button class="linkbtn">Undo</button>
+      </form>
+    {% endfor %}
+    {% for cb in coll_map.get(k, []) %}
+      <a class="menuitem" href="/bundles/{{ cb.id }}">In {{ cb.title }} →</a>
+    {% endfor %}
+
     <div class="menuhead">More</div>
     {% if e.matched_by == 'manual' %}
       <form method="post" action="/entries/{{ e.id }}/unmap"><button class="menuitem">Unlink the Komga file</button></form>

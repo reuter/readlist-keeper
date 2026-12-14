@@ -2,7 +2,7 @@
 import re
 from collections import defaultdict
 
-from . import db, ownership
+from . import covers, db, ownership
 
 PAGE_SIZE = 40
 STATUS_FILTERS = {
@@ -94,14 +94,21 @@ def series_detail(series_id: str) -> dict | None:
                 f"SELECT e.*, l.name AS list_name FROM entries e JOIN lists l ON l.id = e.list_id "
                 f"WHERE e.cv_series_id IN ({ph}) ORDER BY e.list_id, e.position", list(cv_series)).fetchall()
     owned = set(book_ids)
-    keys = [b["cv_issue_id"] or f"book:{b['id']}" for b in books] + \
+    # a Komga file matched to a list issue by name has no ComicVine id of its own: use the list's
+    entry_cv = {e["komga_book_id"]: e["cv_issue_id"] for e in entries if e["komga_book_id"] and e["cv_issue_id"]}
+
+    def book_key(b):
+        return b["cv_issue_id"] or entry_cv.get(b["id"]) or f"book:{b['id']}"
+
+    keys = [book_key(b) for b in books] + \
            [e["cv_issue_id"] or f"pos:{e['list_id']}:{e['position']}" for e in entries]
     cps = ownership.copies_by_issue(keys)
     read_else = ownership.read_elsewhere()
+    covered = covers.covered_by()
     tiles = []
     seen = set()
     for b in books:
-        key = b["cv_issue_id"] or f"book:{b['id']}"
+        key = book_key(b)
         seen.add(key)
         tiles.append({"n": b["number"], "sort": b["number_sort"], "book_id": b["id"], "key": key,
                       "copies": cps.get(key, []),
@@ -120,6 +127,8 @@ def series_detail(series_id: str) -> dict | None:
             cls, lbl = "read", "Read"
         elif owned_have:
             cls, lbl = "other", ownership.FORMATS[owned_have[0]["format"]][1]
+        elif key in covered:
+            cls, lbl = "covered", "Covered"
         elif have:
             cls, lbl = "borrowed", ownership.FORMATS[have[0]["format"]][1]
         elif e["status"] in COMING:
@@ -141,5 +150,7 @@ def series_detail(series_id: str) -> dict | None:
     missing = sum(1 for t in tiles if t["cls"] == "missing")
     elsewhere = sum(1 for t in tiles if any(ownership.kind(c["format"]) != "borrowed" for c in t["copies"]))
     coming = sum(1 for t in tiles if t["cls"] == "coming")
+    tile_keys = {t["key"] for t in tiles}
+    bundles = [b for b in covers.all_bundles().values() if b["kind"] == "collection" and tile_keys & set(b["items"])]
     return {"s": s, "tiles": tiles, "lists": list(per_list.values()), "missing": missing, "coming": coming,
-            "elsewhere": elsewhere}
+            "elsewhere": elsewhere, "bundles": bundles}

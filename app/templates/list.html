@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% set nav = 'lists' %}
-{% block title %}{{ lst.name }} · Readlist Keeper{% endblock %}
+{% block title %}{{ lst.name }} · Readlist Keeper<script>
+document.querySelectorAll('.grouptoggle').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', open); btn.textContent = open ? '▾' : '▸';
+    document.querySelectorAll('[data-member="' + btn.dataset.group + '"]').forEach(function (r) { r.hidden = !open; });
+  });
+});
+// open the group holding a linked issue (#e123)
+if (location.hash) { var t = document.querySelector(location.hash); if (t && t.dataset.member) {
+  var b = document.querySelector('[data-group="' + t.dataset.member + '"]'); if (b) b.click(); t.scrollIntoView(); } }
+</script>
+{% endblock %}
 {% block content %}
 <div class="row" style="align-items: flex-end">
   <div class="grow" style="display: flex; flex-direction: column; gap: 8px">
@@ -59,7 +71,46 @@
     <th scope="col" style="width: 24%"><span class="hide-sm">&nbsp;</span></th>
   </tr></thead>
   <tbody>
-  {% for e in entries %}
+  {% for d in display %}
+  {% if d.group %}
+  {% set g = d.group %}
+  {% set gid = 'g' ~ g.id ~ '-' ~ loop.index %}
+  <tr class="grouprow">
+    <td>{{ d.entries[0].position }}–{{ d.entries[-1].position }}</td>
+    <th scope="row">
+      <button class="linkbtn grouptoggle" type="button" aria-expanded="false" data-group="{{ gid }}">▸</button>
+      <a href="/bundles/{{ g.id }}"><b>{{ g.title }}</b></a>
+      <div class="sub">{{ d.entries|length }} issues · {{ label(d.entries[0]) }} to #{{ d.entries[-1].number }}</div>
+    </th>
+    <td>{% if d.read == d.entries|length %}<span class="chip read">Read</span>{% elif d.read %}<span class="chip reading">{{ d.read }} of {{ d.entries|length }} read</span>{% else %}<span class="chip">Not read</span>{% endif %}
+      {% if g.format %}<span class="chip {{ copy_kind(g.format) }}">{{ FORMATS.get(g.format, ('', 'Komga file'))[1] }}</span>{% endif %}</td>
+    <td class="actions">
+      <form method="post" action="/bundles/{{ g.id }}/read"><input type="hidden" name="back" value="/lists/{{ lst.id }}?f={{ f }}">
+        <input type="hidden" name="value" value="{{ '0' if d.read == d.entries|length else '1' }}">
+        <button class="btn small">{{ 'Mark not read' if d.read == d.entries|length else 'Mark all read' }}</button></form>
+    </td>
+  </tr>
+  {% for e in d.entries %}
+  <tr id="e{{ e.id }}" data-member="{{ gid }}" hidden class="member st-{{ e.status }}{% if s.next_readable and e.id == s.next_readable.id %} current{% endif %}">
+    <td>{{ e.position }}</td>
+    <th scope="row">
+      {% if e.komga_book_id %}<a href="{{ komga_book_url(e.komga_book_id) }}" target="_blank" rel="noopener">{{ label(e) }}</a>{% else %}{{ label(e) }}{% endif %}
+      <div class="sub">{{ e.year }}{% if series_of.get(e.komga_book_id) %} · <a href="/series/{{ series_of[e.komga_book_id] }}">Series</a>{% endif %}{% if e.matched_by %} · matched by {{ {'cv':'ComicVine ID','file':'file tags','name':'name + year','name?':'name only (check)','manual':'you'}.get(e.matched_by, e.matched_by) }}{% endif %}
+        {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %} · <a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}
+        {% if e.cv_series_id and settings.MYLAR_API_KEY %} · <a href="{{ settings.mylar_link_base }}/comicDetails?ComicID={{ e.cv_series_id }}" target="_blank" rel="noopener">Mylar</a>{% endif %}</div>
+    </th>
+    {% set cps = copies.get(issue_key(e), []) %}
+    <td><span class="chip {{ e.status }}">{{ STATUS_LABEL.get(e.status, e.status) }}</span>
+      {% for c in cps %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}
+      {% if e.detail %}<div class="sub">{{ e.detail }}</div>{% endif %}</td>
+    <td class="actions">
+      {% set back = '/lists/' ~ lst.id ~ '?f=' ~ f ~ '#e' ~ e.id %}
+      {% include "partials/edit_menu.html" %}
+    </td>
+  </tr>
+  {% endfor %}
+  {% else %}
+  {% set e = d.entry %}
   <tr id="e{{ e.id }}" class="st-{{ e.status }}{% if s.next_readable and e.id == s.next_readable.id %} current{% endif %}">
     <td>{{ e.position }}</td>
     <th scope="row">
@@ -77,6 +128,7 @@
       {% include "partials/edit_menu.html" %}
     </td>
   </tr>
+  {% endif %}
   {% else %}
   <tr><td colspan="4" class="muted">Nothing here.</td></tr>
   {% endfor %}
@@ -87,4 +139,16 @@
 <form method="post" action="/lists/{{ lst.id }}/delete" onsubmit="return confirm('Remove this list from Readlist Keeper? Your files and the Komga read list stay.')">
   <button class="btn small ghost danger">Remove list</button>
 </form>
+<script>
+document.querySelectorAll('.grouptoggle').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', open); btn.textContent = open ? '▾' : '▸';
+    document.querySelectorAll('[data-member="' + btn.dataset.group + '"]').forEach(function (r) { r.hidden = !open; });
+  });
+});
+// open the group holding a linked issue (#e123)
+if (location.hash) { var t = document.querySelector(location.hash); if (t && t.dataset.member) {
+  var b = document.querySelector('[data-group="' + t.dataset.member + '"]'); if (b) b.click(); t.scrollIntoView(); } }
+</script>
 {% endblock %}

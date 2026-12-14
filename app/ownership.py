@@ -17,9 +17,14 @@ FORMATS = {
     "trade":   ("Physical trade (TPB)",         "Trade",        "physical"),
     "omnibus": ("Physical omnibus / hardcover", "Omnibus",      "physical"),
     "oneshot": ("Physical one-shot / FCBD",     "One-shot",     "physical"),
+    "komga":   ("A file in Komga",              "Komga file",   "digital"),
     "libby":   ("Borrowed on Libby",            "Libby",        "borrowed"),
     "hoopla":  ("Borrowed on Hoopla",           "Hoopla",       "borrowed"),
 }
+
+
+# what you can pick for a single issue ("A file in Komga" only makes sense for a collection)
+MENU_FORMATS = {k: v for k, v in FORMATS.items() if k != "komga"}
 
 
 def kind(fmt: str) -> str:
@@ -28,6 +33,8 @@ def kind(fmt: str) -> str:
 
 def chip(copy) -> str:
     label = FORMATS.get(copy["format"], (copy["format"], copy["format"], ""))[1]
+    if copy["bundle_id"]:
+        return f"In {copy['source']}" if copy["source"] else label
     return f"{label} · {copy['source']}" if copy["source"] else label
 
 
@@ -69,12 +76,13 @@ def add_copy(key: str, fmt: str, source: str = ""):
 
 def remove_copy(copy_id: int):
     with db.conn() as c:
-        c.execute("DELETE FROM copies WHERE id=?", (copy_id,))
+        c.execute("DELETE FROM copies WHERE id=? AND bundle_id IS NULL", (copy_id,))
 
 
 def remove_copies(key: str):
+    """Remove copies added for this issue directly (copies that come from a collection stay)."""
     with db.conn() as c:
-        c.execute("DELETE FROM copies WHERE issue_key=?", (key,))
+        c.execute("DELETE FROM copies WHERE issue_key=? AND bundle_id IS NULL", (key,))
 
 
 def set_read_elsewhere(key: str, read: bool):

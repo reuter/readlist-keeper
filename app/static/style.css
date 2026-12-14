@@ -205,3 +205,19 @@ td .chip + .chip { margin-left: 4px; }
 @media (max-width: 900px) { .tablewrap { overflow-x: auto; } .menupanel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; } }
 .t { overflow: visible; }
 .bulk input[name=from_n], .bulk input[name=to_n] { width: 72px; } .bulk .select { max-width: 260px; }
+
+/* covers: substitutes and collections (stage 4) */
+.chip.covered { background: transparent; border: 1px dashed var(--border2); color: var(--muted); }
+.t tr.st-covered th, .t tr.st-covered td { color: var(--muted); }
+.t tr.grouprow { background: var(--sunk); }
+.t tr.member th { padding-left: 34px; }
+.grouptoggle { width: 22px; font-size: 14px; color: var(--muted); }
+.tile.covered { background: transparent; color: var(--muted); border: 1px dashed var(--border2); box-shadow: none; opacity: .75; }
+.sw.covered { background: transparent; box-shadow: inset 0 0 0 1px var(--border2); opacity: .7; }
+.collform summary { cursor: pointer; list-style: none; }
+.collform summary::-webkit-details-marker { display: none; }
+.collform { display: block; }
+.subs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.subopt { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.subopt:has(input:checked) { border-color: var(--amber); background: var(--hl); }
+.subopt input { width: 18px; height: 18px; accent-color: var(--btn); }
