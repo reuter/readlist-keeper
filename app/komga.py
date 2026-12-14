@@ -24,6 +24,20 @@ def _check(r: httpx.Response):
         raise RuntimeError(f"Komga {r.request.method} {r.url.path} -> {r.status_code}: {str(msg)[:300]}")
 
 
+# The client defaults to asking for JSON; Komga answers 406 if a cover is requested that way.
+IMAGE_ACCEPT = {"Accept": "image/jpeg, image/webp, image/png, image/*"}
+_thumb_warned = False
+
+
+def _thumb_failed(r: httpx.Response):
+    """Log the first cover failure once, so a systematic problem shows up in Activity."""
+    global _thumb_warned
+    if not _thumb_warned and r.status_code != 404:
+        _thumb_warned = True
+        from . import db
+        db.log(f"Komga refused a cover ({r.status_code} for {r.request.url.path}); covers may be missing", "warn")
+
+
 class Komga:
     def __init__(self):
         headers = {"Accept": "application/json"}
@@ -76,14 +90,16 @@ class Komga:
         return r.json().get("content", [])
 
     def series_thumbnail(self, series_id: str) -> tuple[bytes, str] | None:
-        r = self.c.get(f"/api/v1/series/{series_id}/thumbnail")
+        r = self.c.get(f"/api/v1/series/{series_id}/thumbnail", headers=IMAGE_ACCEPT)
         if r.status_code != 200:
+            _thumb_failed(r)
             return None
         return r.content, r.headers.get("content-type", "image/jpeg")
 
     def thumbnail(self, book_id: str) -> tuple[bytes, str] | None:
-        r = self.c.get(f"/api/v1/books/{book_id}/thumbnail")
+        r = self.c.get(f"/api/v1/books/{book_id}/thumbnail", headers=IMAGE_ACCEPT)
         if r.status_code != 200:
+            _thumb_failed(r)
             return None
         return r.content, r.headers.get("content-type", "image/jpeg")
 
