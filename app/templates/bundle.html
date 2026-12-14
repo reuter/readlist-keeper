@@ -23,11 +23,13 @@
   <section class="grow">
     <div class="section-head"><h2>Issues in this collection</h2></div>
     <div class="tablewrap"><table class="t">
-      <thead><tr><th scope="col" style="width: 70%">Issue</th><th scope="col" style="width: 30%">Read</th></tr></thead>
+      <thead><tr><th scope="col" style="width: 55%">Issue</th><th scope="col" style="width: 30%">Read</th><th scope="col" style="width: 15%"><span class="sr">Actions</span></th></tr></thead>
       <tbody>
       {% for i in items %}
         <tr><th scope="row">{% if i.entry %}<a href="/lists/{{ i.entry.list_id }}#e{{ i.entry.id }}">{{ i.label }}</a>{% else %}{{ i.label }}{% endif %}</th>
-          <td>{% if i.read %}<span class="chip read">Read</span>{% else %}<span class="chip">Not read</span>{% endif %}</td></tr>
+          <td>{% if i.read %}<span class="chip read">Read</span>{% else %}<span class="chip">Not read</span>{% endif %}
+            {% for c in i.copies %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}</td>
+          <td class="actions">{% set back = '/bundles/' ~ b.id %}{% include "partials/issue_menu.html" %}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>

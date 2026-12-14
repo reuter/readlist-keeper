@@ -1,0 +1,31 @@
+{# Edit menu for an issue that may not be in a reading list. Needs: i (key, book_id, read, copies, entry), back #}
+<details class="menu">
+  <summary class="btn small">Edit</summary>
+  <div class="menupanel">
+    <form method="post" action="/issues/read">
+      <input type="hidden" name="key" value="{{ i.key }}"><input type="hidden" name="book_id" value="{{ i.book_id or '' }}">
+      <input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="value" value="{{ '0' if i.read else '1' }}">
+      <button class="menuitem">{{ 'Mark as not read' if i.read else 'Mark as read' }}</button>
+    </form>
+    {% if i.book_id %}<div class="menunote">Updates Komga, so Apex sees it too.</div>{% endif %}
+    <div class="menuhead">I also have it</div>
+    {% for c in i.copies %}
+      <form method="post" action="/copies/{{ c.id }}/remove" class="menurow">
+        <input type="hidden" name="back" value="{{ back }}">
+        <span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span><button class="linkbtn">Remove</button>
+      </form>
+    {% endfor %}
+    <form method="post" action="/issues/copy" class="menuform">
+      <input type="hidden" name="key" value="{{ i.key }}"><input type="hidden" name="back" value="{{ back }}">
+      <select name="format" class="select" aria-label="Format">
+        {% for key, (name, short, kind) in FORMATS.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+      </select>
+      <input name="source" placeholder="Where? (optional)" aria-label="Where">
+      <button class="btn small primary">Add</button>
+    </form>
+    {% if i.entry %}
+      <div class="menuhead">More</div>
+      <a class="menuitem" href="/lists/{{ i.entry.list_id }}#e{{ i.entry.id }}">Open in the reading list (stand-ins, skip, find file) →</a>
+    {% endif %}
+  </div>
+</details>

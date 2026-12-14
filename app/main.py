@@ -369,6 +369,24 @@ def entry_copy(entry_id: int, format: str = Form(...), source: str = Form(""), b
     return RedirectResponse(back or f"/lists/{e['list_id']}#e{entry_id}", status_code=303)
 
 
+@app.post("/issues/read")
+def issue_read(key: str = Form(...), book_id: str = Form(""), value: str = Form("1"), back: str = Form("/")):
+    try:
+        _set_read(book_id or None, key, value == "1")
+    except Exception as ex:
+        db.log(f"Couldn't update read status: {ex}", "error")
+    _wake()
+    return RedirectResponse(back, status_code=303)
+
+
+@app.post("/issues/copy")
+def issue_copy(key: str = Form(...), format: str = Form(...), source: str = Form(""), back: str = Form("/")):
+    ownership.add_copy(key, format, source)
+    _restatus({key})
+    _wake()
+    return RedirectResponse(back, status_code=303)
+
+
 @app.post("/copies/{copy_id}/remove")
 def copy_remove(copy_id: int, back: str = Form("/")):
     with db.conn() as c:
@@ -485,9 +503,11 @@ def bundle_page(request: Request, bundle_id: int, q: str | None = None):
         tpb = c.execute("SELECT b.*, s.title AS st FROM books b LEFT JOIN series s ON s.id=b.series_id WHERE b.id=?",
                         (b["komga_book_id"],)).fetchone() if b["komga_book_id"] else None
     items = []
+    cps = ownership.copies_by_issue(b["items"])
     for k in b["items"]:
         i = info.get(k, {"label": k, "book_id": None, "entry": None})
-        items.append({**i, "key": k, "read": k in read_else or (i["book_id"] in read_books)})
+        items.append({**i, "key": k, "read": k in read_else or (i["book_id"] in read_books),
+                      "copies": [c for c in cps.get(k, []) if c["bundle_id"] != bundle_id]})
     items.sort(key=lambda i: (i["entry"]["position"] if i["entry"] else 10**6, i["label"]))
     results, err = [], None
     if q is not None and q.strip():

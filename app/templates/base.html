@@ -6,6 +6,16 @@
 <title>{% block title %}Readlist Keeper{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+// covers Komga can't supply fall back to a plain box instead of a broken-image icon
+document.addEventListener('error', function (e) {
+  var t = e.target;
+  if (t.tagName === 'IMG' && !t.dataset.fallback) {
+    t.dataset.fallback = '1';
+    t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  }
+}, true);
+</script>
 <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body>
@@ -30,14 +40,19 @@
 {% if kv('last_error') %}<div class="banner">Last sync failed: {{ kv('last_error') }}</div>{% endif %}
 <main>{% block content %}{% endblock %}</main>
 <script>
-// covers Komga can't supply fall back to a plain box instead of a broken-image icon
-document.addEventListener('error', function (e) {
-  var t = e.target;
-  if (t.tagName === 'IMG' && !t.dataset.fallback) {
-    t.dataset.fallback = '1';
-    t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+// Edit menus: only one open at a time; click outside or press Esc to close
+document.addEventListener('toggle', function (e) {
+  var d = e.target;
+  if (d.matches && d.matches('details.menu') && d.open) {
+    document.querySelectorAll('details.menu[open]').forEach(function (o) { if (o !== d) o.open = false; });
   }
 }, true);
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('details.menu')) document.querySelectorAll('details.menu[open]').forEach(function (o) { o.open = false; });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(function (o) { o.open = false; o.querySelector('summary').focus(); });
+});
 document.getElementById('theme').addEventListener('click', function () {
   var dark = document.documentElement.classList.toggle('dark');
   document.cookie = 'theme=' + (dark ? 'dark' : 'light') + '; path=/; max-age=31536000; samesite=lax';
