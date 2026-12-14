@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% set nav = 'lists' %}
+{% block title %}Read another issue instead · Readlist Keeper{% endblock %}
+{% block content %}
+<a class="small" href="/lists/{{ e.list_id }}#e{{ e.id }}">← Back to the list</a>
+<section class="card">
+  <h1 style="font-size: 26px">Read another issue instead of {{ label(e) }}</h1>
+  <p class="muted">Pick the issue that replaces it. {{ label(e) }} will show as <b>covered</b>: it won't be downloaded and is left out of your progress. If you read or get it anyway, it counts as normal. You can undo this from its Edit menu.</p>
+  <form method="post" class="subs">
+    {% for n in near %}
+      <label class="subopt"><input type="radio" name="by_entry" value="{{ n.id }}" required>
+        <span><b>{{ label(n) }}</b> <span class="muted small">#{{ n.position }} in the list · {{ n.year }}</span></span></label>
+    {% endfor %}
+    <div class="add" style="margin-top: 12px"><button class="btn primary">Use it instead</button>
+      <a class="btn ghost" href="/lists/{{ e.list_id }}#e{{ e.id }}">Cancel</a></div>
+  </form>
+</section>
+{% endblock %}

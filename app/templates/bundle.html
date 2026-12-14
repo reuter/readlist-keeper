@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set nav = 'collection' %}
+{% block title %}{{ b.title }} · Readlist Keeper{% endblock %}
+{% block content %}
+<a class="small" href="javascript:history.back()">← Back</a>
+<section class="row" style="align-items: flex-start">
+  {% if tpb %}<img class="cover" src="/thumb/{{ tpb.id }}" alt="">{% endif %}
+  <div class="grow" style="display: flex; flex-direction: column; gap: 10px">
+    <div class="eyebrow">Collection · {{ items|length }} issues{% if b.format %} · {{ ALL_FORMATS[b.format][0] }}{% endif %}</div>
+    <h1>{{ b.title }}</h1>
+    <div class="bar big" style="max-width: 520px"><span class="read" style="width: {{ (100 * n_read / items|length)|round|int if items else 0 }}%"></span></div>
+    <div class="small muted">{{ n_read }} of {{ items|length }} read{% if tpb %} · Komga file: {{ tpb.st }} {{ tpb.number }}{% endif %}</div>
+    <div class="add">
+      <form method="post" action="/bundles/{{ b.id }}/read"><input type="hidden" name="value" value="1"><button class="btn primary">Mark all read</button></form>
+      <form method="post" action="/bundles/{{ b.id }}/read"><input type="hidden" name="value" value="0"><button class="btn">Mark all not read</button></form>
+      {% if tpb %}<a class="btn" href="{{ komga_book_url(tpb.id) }}" target="_blank" rel="noopener">Open in Komga</a>{% endif %}
+    </div>
+    <p class="small muted" style="margin: 0">Issues in Komga are updated in Komga too.{% if tpb %} Finishing the Komga file marks these issues read, and reading all the issues marks the file read.{% endif %}</p>
+  </div>
+</section>
+
+<div class="row" style="align-items: flex-start">
+  <section class="grow">
+    <div class="section-head"><h2>Issues in this collection</h2></div>
+    <div class="tablewrap"><table class="t">
+      <thead><tr><th scope="col" style="width: 55%">Issue</th><th scope="col" style="width: 30%">Read</th><th scope="col" style="width: 15%"><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr><th scope="row">{% if i.entry %}<a href="/lists/{{ i.entry.list_id }}#e{{ i.entry.id }}">{{ i.label }}</a>{% else %}{{ i.label }}{% endif %}</th>
+          <td>{% if i.read %}<span class="chip read">Read</span>{% else %}<span class="chip">Not read</span>{% endif %}
+            {% for c in i.copies %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}</td>
+          <td class="actions">{% set back = '/bundles/' ~ b.id %}{% include "partials/issue_menu.html" %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <aside class="side" style="display: flex; flex-direction: column; gap: 16px">
+    <section class="card">
+      <h3>How you have it</h3>
+      <form method="post" action="/bundles/{{ b.id }}/format" class="menuform" style="padding: 10px 0 0">
+        <select name="format" class="select" aria-label="How you have it">
+          <option value="" {{ 'selected' if not b.format }}>Not owned (just grouping issues)</option>
+          {% for key, (name, short, kind) in ALL_FORMATS.items() %}<option value="{{ key }}" {{ 'selected' if b.format == key }}>{{ name }}</option>{% endfor %}
+        </select>
+        <button class="btn small">Save</button>
+      </form>
+      <p class="small muted">Owning it marks every issue as owned, so none of them download. Borrowed ones still download.</p>
+    </section>
+    <section class="card">
+      <h3>Komga file</h3>
+      {% if tpb %}
+        <p class="small">{{ tpb.st }} {{ tpb.number }}</p>
+        <form method="post" action="/bundles/{{ b.id }}/link"><input type="hidden" name="book_id" value=""><button class="btn small ghost">Unlink</button></form>
+      {% else %}
+        <p class="small muted">If you have this collection as one file in Komga, link it. Your Komga read lists will then show it in place of its issues.</p>
+        <form method="get" class="add"><input name="q" value="{{ q }}" aria-label="Search Komga" style="flex: 1"><button class="btn small">Search Komga</button></form>
+        {% if err %}<p style="color: var(--echipfg)">{{ err }}</p>{% endif %}
+        {% for r in results %}
+          <form method="post" action="/bundles/{{ b.id }}/link" class="menurow" style="padding: 6px 0; border-top: 1px solid var(--line)">
+            <input type="hidden" name="book_id" value="{{ r.id }}">
+            <span class="small"><b>{{ r.seriesTitle }}</b> {{ r.metadata.number }}<br><span class="muted">{{ r.name }}</span></span>
+            <button class="btn small">Link</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+    </section>
+    <form method="post" action="/bundles/{{ b.id }}/delete" onsubmit="return confirm('Delete this collection? The issues go back to how they were; nothing is changed in Komga.')">
+      <input type="hidden" name="back" value="/collection"><button class="btn small ghost danger">Delete collection</button></form>
+  </aside>
+</div>
+{% endblock %}

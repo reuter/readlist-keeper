@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS copies (
 );
 CREATE INDEX IF NOT EXISTS ix_copies_key ON copies(issue_key);
 CREATE TABLE IF NOT EXISTS reads (issue_key TEXT PRIMARY KEY, read_at TEXT);
+CREATE TABLE IF NOT EXISTS bundles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT, by_key TEXT, format TEXT, source TEXT,
+    komga_book_id TEXT, last_tpb_read INTEGER, last_all_read INTEGER, created TEXT
+);
+CREATE TABLE IF NOT EXISTS bundle_items (
+    bundle_id INTEGER NOT NULL, issue_key TEXT NOT NULL, PRIMARY KEY (bundle_id, issue_key)
+);
 CREATE TABLE IF NOT EXISTS log (
     id INTEGER PRIMARY KEY, at TEXT, level TEXT, msg TEXT
 );
@@ -82,6 +89,8 @@ def init(path: str | None = None):
         cols = {r["name"] for r in c.execute("PRAGMA table_info(entries)")}
         if "progress_at" not in cols:  # databases from v1
             c.execute("ALTER TABLE entries ADD COLUMN progress_at TEXT")
+        if "bundle_id" not in {r["name"] for r in c.execute("PRAGMA table_info(copies)")}:
+            c.execute("ALTER TABLE copies ADD COLUMN bundle_id INTEGER")
 
 
 @contextmanager

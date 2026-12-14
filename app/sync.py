@@ -11,7 +11,7 @@ from .config import settings
 from .komga import (Komga, book_series_year, cv_from_file, cv_from_links, cv_volume_from_links, local_path,
                     norm_number, norm_series)
 from .mylar import HAVE, Mylar
-from . import ownership
+from . import covers, ownership
 
 sync_lock = threading.Lock()
 wake = threading.Event()
@@ -195,6 +195,7 @@ def run_sync(force_refresh: bool = False):
         all_entries = {}
         copies = ownership.copies_by_issue()
         read_else = ownership.read_elsewhere()
+        covered = covers.covered_by()
         borrowed_only = set()
         for lst in lists:
             with db.conn() as c:
@@ -213,6 +214,8 @@ def run_sync(force_refresh: bool = False):
                     st, detail = "read", "Read elsewhere"
                 elif owned_cps:
                     st, detail = "other", None   # owned outside Komga: nothing to download
+                elif key in covered:
+                    st, detail = "covered", f"Covered by {covered[key]['title']}"
                 else:
                     st, detail = "missing", None
                     if cps:
@@ -221,6 +224,7 @@ def run_sync(force_refresh: bool = False):
                 rp = (book or {}).get("readProgress") or {}
                 progress.append((rp.get("lastModified") or rp.get("readDate"), e["id"]))
         status_by_entry = {u[4]: u for u in updates}
+        entry_by_id = {e["id"]: e for ents in all_entries.values() for e in ents}
 
         # 2) Mylar: show what it knows, and ask for what's missing on auto-fetch lists
         mylar = Mylar()
@@ -253,11 +257,23 @@ def run_sync(force_refresh: bool = False):
                 except Exception as ex:
                     db.log(f"Komga scan request failed: {ex}", "warn")
 
-        # 4) keep the Komga read lists in step
+        # 4) collections that are files in Komga: keep read status in step both ways
+        tpb_of = {}
+        try:
+            book_of_key = {}
+            for u in updates:   # list issue -> the Komga file it was matched to (by any method)
+                e = entry_by_id.get(u[4])
+                if e is not None and u[0]:
+                    book_of_key.setdefault(_key_of({"cv_issue_id": e["cv_issue_id"], "komga_book_id": u[0]}), u[0])
+            tpb_of = _sync_collections(komga, index, read_else, book_of_key)
+        except Exception as ex:
+            db.log(f"Updating trades/collections failed: {ex}", "error")
+
+        # 5) keep the Komga read lists in step
         for lst in lists:
             if lst["sync_readlist"]:
                 try:
-                    _sync_readlist(komga, lst)
+                    _sync_readlist(komga, lst, tpb_of)
                 except Exception as ex:
                     db.log(f"Updating Komga read list for '{lst['name']}' failed: {ex}", "error")
 
@@ -364,19 +380,82 @@ def _mylar_step(mylar: Mylar, lists, all_entries, status_by_entry) -> bool:
     return scan_needed
 
 
-def _sync_readlist(komga: Komga, lst):
+def _key_of(row) -> str | None:
+    if row["cv_issue_id"]:
+        return row["cv_issue_id"]
+    return f"book:{row['komga_book_id']}" if row["komga_book_id"] else None
+
+
+def _sync_collections(komga: Komga, index: "Index", read_else: set[str],
+                      book_of_key: dict[str, str] | None = None) -> dict[str, str]:
+    """For collections linked to a Komga file: finishing the file marks its issues read, and finishing
+    all the issues marks the file read. Only changes since the last sync are passed on, so marking one
+    issue unread again doesn't get overridden. Returns issue key -> Komga file id for the read lists."""
+    tpb_of = {}
+    changed = False
+
+    book_of_key = book_of_key or {}
+
+    def book_for(key):
+        if key.startswith("book:"):
+            return index.by_id.get(key[5:])
+        return index.by_cv.get(key) or index.by_id.get(book_of_key.get(key, ""))
+
+    def is_read(key):
+        if key in read_else:
+            return True
+        b = book_for(key)
+        return bool(b and (b.get("readProgress") or {}).get("completed"))
+
+    for b in covers.all_bundles().values():
+        if b["kind"] != "collection" or not b["komga_book_id"]:
+            continue
+        tpb = index.by_id.get(b["komga_book_id"])
+        if not tpb:
+            continue
+        for k in b["items"]:
+            tpb_of.setdefault(k, tpb["id"])
+        tpb_read = bool((tpb.get("readProgress") or {}).get("completed"))
+        all_read = bool(b["items"]) and all(is_read(k) for k in b["items"])
+        if tpb_read and not b["last_tpb_read"] and not all_read:
+            for k in b["items"]:
+                if not is_read(k):
+                    book = book_for(k)
+                    if book:
+                        komga.set_read(book["id"], True)
+                    else:
+                        ownership.set_read_elsewhere(k, True)
+            all_read = changed = True
+            db.log(f"Finished {b['title']} in Komga, so marked its {len(b['items'])} issues read")
+        elif all_read and not b["last_all_read"] and not tpb_read:
+            komga.set_read(tpb["id"], True)
+            tpb_read = changed = True
+            db.log(f"All issues of {b['title']} are read, so marked the file read in Komga")
+        with db.conn() as c:
+            # only if it's still the same collection, linked to the same file
+            c.execute("UPDATE bundles SET last_tpb_read=?, last_all_read=? WHERE id=? AND komga_book_id=? AND created=?",
+                      (int(tpb_read), int(all_read), b["id"], b["komga_book_id"], b["created"]))
+    if changed:
+        wake.set()   # recompute statuses with the new read marks
+    return tpb_of
+
+
+def _sync_readlist(komga: Komga, lst, tpb_of: dict[str, str] | None = None):
+    tpb_of = tpb_of or {}
     with db.conn() as c:
-        rows = c.execute("SELECT komga_book_id, status FROM entries WHERE list_id=? ORDER BY position",
+        rows = c.execute("SELECT komga_book_id, cv_issue_id, status FROM entries WHERE list_id=? ORDER BY position",
                          (lst["id"],)).fetchall()
     ids, seen = [], set()
     for r in rows:
-        b = r["komga_book_id"]
-        if b and b not in seen and r["status"] != "skipped":
+        if r["status"] in ("skipped", "covered"):
+            continue
+        b = tpb_of.get(_key_of(r)) or r["komga_book_id"]   # a trade file stands in for its issues
+        if b and b not in seen:
             ids.append(b)
             seen.add(b)
     if not ids:
         return
-    total = sum(1 for r in rows if r["status"] != "skipped")
+    total = sum(1 for r in rows if r["status"] not in ("skipped", "covered"))
     summary = f"Managed by Readlist Keeper. {len(ids)} of {total} issues in your library."
     name = settings.READLIST_PREFIX + lst["name"]
     rl_id = lst["komga_readlist_id"]
@@ -475,7 +554,7 @@ def list_summary(list_id: int) -> dict:
     with db.conn() as c:
         ents = c.execute("SELECT * FROM entries WHERE list_id=? ORDER BY position", (list_id,)).fetchall()
     counts = Counter(e["status"] for e in ents)
-    active = [e for e in ents if e["status"] != "skipped"]
+    active = [e for e in ents if e["status"] not in ("skipped", "covered")]
     total = len(active)
     read = counts["read"]
     owned = sum(counts[s] for s in OWNED) + counts["borrowed"]   # everything you can read right now

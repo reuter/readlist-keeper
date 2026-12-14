@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import cbl, collection, db, ownership, sync
+from . import cbl, collection, covers, db, ownership, sync
 from .config import settings
 from .komga import Komga
 
@@ -21,7 +21,7 @@ STATUS_LABEL = {
     "downloaded": "Downloaded – not matched", "snatched": "Downloading", "wanted": "Searching",
     "adding": "Adding series", "waiting": "Queued", "missing": "Missing", "ignored": "Ignored",
     "error": "Problem", "skipped": "Skipped", "new": "Not synced yet",
-    "other": "Owned elsewhere", "borrowed": "Borrowed",
+    "other": "Owned elsewhere", "borrowed": "Borrowed", "covered": "Covered",
 }
 FILTERS = {
     "all": None,
@@ -30,7 +30,7 @@ FILTERS = {
     "coming": {"wanted", "snatched", "downloaded", "adding", "waiting"},
     "missing": {"missing", "error", "ignored", "new"},
     "attention": {"downloaded", "error"},
-    "skipped": {"skipped"},
+    "skipped": {"skipped", "covered"},
 }
 
 
@@ -76,7 +76,7 @@ def komga_series_url(series_id: str) -> str:
 def komga_readlist_url(rl_id: str) -> str:
     # Komga's web app uses the singular /readlist/<id>
     return f"{settings.komga_link_base}/readlist/{rl_id}"
-templates.env.globals.update(issue_key=issue_key, FORMATS=ownership.FORMATS, copy_chip=ownership.chip, copy_kind=ownership.kind, komga_book_url=komga_book_url, komga_series_url=komga_series_url, komga_readlist_url=komga_readlist_url, settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
+templates.env.globals.update(issue_key=issue_key, FORMATS=ownership.MENU_FORMATS, copy_chip=ownership.chip, copy_kind=ownership.kind, komga_book_url=komga_book_url, komga_series_url=komga_series_url, komga_readlist_url=komga_readlist_url, settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
                              kv=db.kv_get, FILTERS=FILTERS)
 
 
@@ -168,9 +168,30 @@ def list_page(request: Request, list_id: int, f: str = "all"):
         series_of = {r["id"]: r["series_id"] for r in c.execute(
             "SELECT b.id, b.series_id FROM books b JOIN entries e ON e.komga_book_id = b.id WHERE e.list_id = ?",
             (list_id,))}
+    colls = covers.collections_by_key()
+    rows = []   # consecutive issues from the same collection are shown as one group
+    for e in shown:
+        b = (colls.get(issue_key(e)) or [None])[0]
+        if b and rows and rows[-1]["bundle"] and rows[-1]["bundle"]["id"] == b["id"]:
+            rows[-1]["entries"].append(e)
+        else:
+            rows.append({"bundle": b, "entries": [e]})
+    display = []
+    for r in rows:
+        if r["bundle"] and len(r["entries"]) > 1:
+            n_read = sum(1 for e in r["entries"] if e["status"] == "read")
+            display.append({"group": r["bundle"], "entries": r["entries"], "read": n_read})
+        else:
+            display += [{"entry": e} for e in r["entries"]]
+    subs_by = {}
+    for b in covers.all_bundles().values():
+        if b["kind"] == "substitute":
+            subs_by.setdefault(b["by_key"], []).append(b)
     return templates.TemplateResponse(request, "list.html", {
-        "lst": lst, "entries": shown, "f": f, "fcounts": fcounts, "series_of": series_of,
-        "copies": ownership.copies_by_issue([issue_key(e) for e in shown]), "s": sync.list_summary(list_id)})
+        "lst": lst, "display": display, "entries": shown, "f": f, "fcounts": fcounts, "series_of": series_of,
+        "copies": ownership.copies_by_issue([issue_key(e) for e in shown]), "s": sync.list_summary(list_id),
+        "covered_map": covers.covered_by(), "subs_by": subs_by, "coll_map": colls,
+        "labels": {issue_key(e): label(e) for e in ents}})
 
 
 @app.post("/lists/{list_id}/settings")
@@ -280,6 +301,7 @@ def _restatus(keys: set[str]):
         return
     cps = ownership.copies_by_issue(list(keys))
     read_else = ownership.read_elsewhere()
+    covered = covers.covered_by()
     with db.conn() as c:
         for key in keys:
             if key.startswith("book:"):
@@ -294,6 +316,8 @@ def _restatus(keys: set[str]):
                     st, detail = "read", "Read elsewhere"
                 elif any(ownership.kind(x["format"]) != "borrowed" for x in have):
                     st, detail = "other", None
+                elif key in covered:
+                    st, detail = "covered", f"Covered by {covered[key]['title']}"
                 elif have:
                     st, detail = "borrowed", None
                 else:
@@ -345,6 +369,24 @@ def entry_copy(entry_id: int, format: str = Form(...), source: str = Form(""), b
     return RedirectResponse(back or f"/lists/{e['list_id']}#e{entry_id}", status_code=303)
 
 
+@app.post("/issues/read")
+def issue_read(key: str = Form(...), book_id: str = Form(""), value: str = Form("1"), back: str = Form("/")):
+    try:
+        _set_read(book_id or None, key, value == "1")
+    except Exception as ex:
+        db.log(f"Couldn't update read status: {ex}", "error")
+    _wake()
+    return RedirectResponse(back, status_code=303)
+
+
+@app.post("/issues/copy")
+def issue_copy(key: str = Form(...), format: str = Form(...), source: str = Form(""), back: str = Form("/")):
+    ownership.add_copy(key, format, source)
+    _restatus({key})
+    _wake()
+    return RedirectResponse(back, status_code=303)
+
+
 @app.post("/copies/{copy_id}/remove")
 def copy_remove(copy_id: int, back: str = Form("/")):
     with db.conn() as c:
@@ -387,6 +429,149 @@ def series_bulk(series_id: str, from_n: str = Form(""), to_n: str = Form(""), ac
     _wake()
     msg = f"{done} issue{'s' if done != 1 else ''} {what}" + (f" ({failed} failed — see Activity)" if failed else "")
     return RedirectResponse(f"/series/{series_id}?msg={msg}", status_code=303)
+
+
+# ---------------- covers: substitutes and collections (stage 4) ----------------
+
+def _issue_labels(keys) -> dict[str, dict]:
+    """key -> {label, book_id, entry} from reading lists and the Komga cache."""
+    out = {}
+    keys = list(keys)
+    with db.conn() as c:
+        for k in keys:
+            if k.startswith("book:"):
+                b = c.execute("SELECT b.*, s.title AS st FROM books b LEFT JOIN series s ON s.id=b.series_id "
+                              "WHERE b.id=?", (k[5:],)).fetchone()
+                if b:
+                    out[k] = {"label": f"{b['st'] or ''} #{b['number']}", "book_id": b["id"], "entry": None}
+                continue
+            e = c.execute("SELECT * FROM entries WHERE cv_issue_id=? ORDER BY list_id, position LIMIT 1", (k,)).fetchone()
+            b = c.execute("SELECT b.*, s.title AS st FROM books b LEFT JOIN series s ON s.id=b.series_id "
+                          "WHERE b.cv_issue_id=?", (k,)).fetchone()
+            out[k] = {"label": label(e) if e else (f"{b['st']} #{b['number']}" if b else f"ComicVine issue {k}"),
+                      "book_id": (b["id"] if b else (e["komga_book_id"] if e else None)), "entry": e}
+    return out
+
+
+@app.get("/entries/{entry_id}/substitute", response_class=HTMLResponse)
+def substitute_page(request: Request, entry_id: int):
+    e = _entry(entry_id)
+    with db.conn() as c:
+        near = c.execute("SELECT * FROM entries WHERE list_id=? AND id != ? AND position BETWEEN ? AND ? "
+                         "ORDER BY position", (e["list_id"], e["id"], e["position"] - 12, e["position"] + 12)).fetchall()
+    return templates.TemplateResponse(request, "substitute.html", {"e": e, "near": near})
+
+
+@app.post("/entries/{entry_id}/substitute")
+def substitute_set(entry_id: int, by_entry: int = Form(...)):
+    e, by = _entry(entry_id), _entry(by_entry)
+    covers.add_substitute(issue_key(e), issue_key(by), label(by))
+    _restatus({issue_key(e)})
+    db.log(f"{label(e)} is now covered by {label(by)}")
+    _wake()
+    return RedirectResponse(f"/lists/{e['list_id']}#e{entry_id}", status_code=303)
+
+
+@app.post("/series/{series_id}/collection")
+def series_collection(series_id: str, from_n: str = Form(""), to_n: str = Form(""), title: str = Form(...),
+                      format: str = Form(""), source: str = Form("")):
+    data = collection.series_detail(series_id)
+    if not data:
+        raise HTTPException(404)
+    lo = collection._num(from_n) if from_n.strip() else float("-inf")
+    hi = collection._num(to_n) if to_n.strip() else float("inf")
+    keys = [t["key"] for t in data["tiles"] if lo <= t["sort"] <= hi]
+    if not keys or not title.strip():
+        return RedirectResponse(f"/series/{series_id}?msg=Pick a range with issues in it and give the collection a name",
+                                status_code=303)
+    bid = covers.add_collection(title, keys, format if format in ownership.FORMATS else None, source)
+    _restatus(set(keys))
+    db.log(f"Created collection {title.strip()} covering {len(keys)} issues")
+    _wake()
+    return RedirectResponse(f"/bundles/{bid}", status_code=303)
+
+
+@app.get("/bundles/{bundle_id}", response_class=HTMLResponse)
+def bundle_page(request: Request, bundle_id: int, q: str | None = None):
+    b = covers.get(bundle_id)
+    if not b:
+        raise HTTPException(404)
+    info = _issue_labels(b["items"])
+    read_else = ownership.read_elsewhere()
+    with db.conn() as c:
+        read_books = {r[0] for r in c.execute("SELECT id FROM books WHERE read=1")}
+        tpb = c.execute("SELECT b.*, s.title AS st FROM books b LEFT JOIN series s ON s.id=b.series_id WHERE b.id=?",
+                        (b["komga_book_id"],)).fetchone() if b["komga_book_id"] else None
+    items = []
+    cps = ownership.copies_by_issue(b["items"])
+    for k in b["items"]:
+        i = info.get(k, {"label": k, "book_id": None, "entry": None})
+        items.append({**i, "key": k, "read": k in read_else or (i["book_id"] in read_books),
+                      "copies": [c for c in cps.get(k, []) if c["bundle_id"] != bundle_id]})
+    items.sort(key=lambda i: (i["entry"]["position"] if i["entry"] else 10**6, i["label"]))
+    results, err = [], None
+    if q is not None and q.strip():
+        try:
+            results = Komga().search_books(q)
+        except Exception as ex:
+            err = str(ex)
+    return templates.TemplateResponse(request, "bundle.html", {
+        "b": b, "items": items, "n_read": sum(i["read"] for i in items), "tpb": tpb,
+        "q": q if q is not None else b["title"], "results": results, "err": err, "ALL_FORMATS": ownership.FORMATS})
+
+
+@app.post("/bundles/{bundle_id}/read")
+def bundle_read(bundle_id: int, value: str = Form("1"), back: str = Form("")):
+    b = covers.get(bundle_id)
+    read = value == "1"
+    info = _issue_labels(b["items"])
+    failed = 0
+    for k in b["items"]:
+        try:
+            _set_read(info.get(k, {}).get("book_id"), k, read)
+        except Exception as ex:
+            failed += 1
+            db.log(f"Couldn't update {info.get(k, {}).get('label', k)}: {ex}", "warn")
+    if b["komga_book_id"]:
+        try:
+            Komga().set_read(b["komga_book_id"], read)
+        except Exception as ex:
+            db.log(f"Couldn't update the Komga file for {b['title']}: {ex}", "warn")
+    with db.conn() as c:   # this change came from you, not from Komga: don't echo it back next sync
+        c.execute("UPDATE bundles SET last_tpb_read=?, last_all_read=? WHERE id=?", (int(read), int(read), bundle_id))
+    db.log(f"{b['title']}: marked {len(b['items']) - failed} issues {'read' if read else 'not read'}")
+    _wake()
+    return RedirectResponse(back or f"/bundles/{bundle_id}", status_code=303)
+
+
+@app.post("/bundles/{bundle_id}/format")
+def bundle_format(bundle_id: int, format: str = Form(""), source: str = Form("")):
+    covers.set_format(bundle_id, format if format in ownership.FORMATS else None, source)
+    b = covers.get(bundle_id)
+    _restatus(set(b["items"]))
+    _wake()
+    return RedirectResponse(f"/bundles/{bundle_id}", status_code=303)
+
+
+@app.post("/bundles/{bundle_id}/link")
+def bundle_link(bundle_id: int, book_id: str = Form("")):
+    covers.link_komga(bundle_id, book_id or None)
+    b = covers.get(bundle_id)
+    _restatus(set(b["items"]))
+    db.log(f"{b['title']}: " + ("linked to a Komga file" if book_id else "unlinked from its Komga file"))
+    _wake()
+    return RedirectResponse(f"/bundles/{bundle_id}", status_code=303)
+
+
+@app.post("/bundles/{bundle_id}/delete")
+def bundle_delete(bundle_id: int, back: str = Form("/")):
+    b = covers.get(bundle_id)
+    if b:
+        covers.delete(bundle_id)
+        _restatus(set(b["items"]))
+        db.log(f"Removed {'substitute' if b['kind'] == 'substitute' else 'collection'}: {b['title']}")
+        _wake()
+    return RedirectResponse(back or "/", status_code=303)
 
 
 @app.get("/thumb/series/{series_id}")
