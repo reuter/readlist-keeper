@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% set nav = 'lists' %}
+{% block title %}Reading lists · Readlist Keeper{% endblock %}
+{% block content %}
+{% if request.query_params.get('err') %}<div class="card" style="color: var(--echipfg)">{{ request.query_params.get('err') }}</div>{% endif %}
+<div class="section-head" style="margin: 0"><h1>Reading lists</h1></div>
+
+<div class="listgrid">
+  {% for l, s in cards %}
+  <a class="card listcard" href="/lists/{{ l.id }}">
+    <div style="display: flex; justify-content: space-between; gap: 10px; align-items: baseline">
+      <h3>{{ l.name }}</h3>
+      {% if l.auto_fetch %}<span class="tag on">Auto-download</span>{% else %}<span class="tag">Auto-download off</span>{% endif %}
+    </div>
+    <div class="bar"><span class="read" style="width:{{ s.pct_read }}%"></span><span class="owned" style="width:{{ s.pct_owned - s.pct_read }}%"></span><span class="coming" style="width:{{ s.pct_coming }}%"></span></div>
+    <div class="small muted">{{ s.read }} read · {{ s.owned }} here · {{ s.coming }} on the way · {{ s.missing }} missing · {{ s.total }} issues</div>
+    {% if s.counts.get('downloaded') or s.counts.get('error') %}<div class="small" style="color: var(--ambertext)">{{ s.counts.get('downloaded',0) + s.counts.get('error',0) }} need a look</div>{% endif %}
+  </a>
+  {% else %}
+  <p class="muted">No lists yet.</p>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <h2>Add a reading list</h2>
+  <p class="muted small">Open a <code>.cbl</code> file in the <a href="https://github.com/DieselTech/CBL-ReadingLists" target="_blank" rel="noopener">CBL-ReadingLists</a> repo and paste its link, or upload a file. New lists start with auto-download off so you can check the matches first.</p>
+  <form method="post" action="/lists" enctype="multipart/form-data" class="add">
+    <input name="url" type="url" placeholder="https://github.com/DieselTech/CBL-ReadingLists/blob/main/…/List.cbl" aria-label="Reading list link">
+    <span class="muted small">or</span>
+    <input name="file" type="file" accept=".cbl,.json" aria-label="Reading list file">
+    <button class="btn primary">Add list</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,24 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="{{ 'dark' if request.cookies.get('theme') == 'dark' else '' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Readlist Keeper{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
+{% set nav = nav|default('') %}
 <header class="top">
-  <a class="brand" href="/">Readlist Keeper</a>
-  <nav>
-    <span class="muted small">
-      {% if kv('sync_state') == 'running' %}<span class="dot busy"></span> Syncing…
-      {% else %}Last sync {{ kv('last_sync')|when }}{% endif %}
-    </span>
-    <form method="post" action="/sync"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn small">Sync now</button></form>
-    <a class="small" href="/log">Activity</a>
+  <a class="brand" href="/">Readlist <span>Keeper</span></a>
+  <nav class="nav" aria-label="Main">
+    <a href="/" class="{{ 'active' if nav == 'home' }}">Home</a>
+    <a href="/lists" class="{{ 'active' if nav == 'lists' }}">Reading lists</a>
+    <a href="/log" class="{{ 'active' if nav == 'log' }}">Activity</a>
   </nav>
+  <span class="spacer"></span>
+  <span class="syncstate">
+    {% if kv('sync_state') == 'running' %}<span class="dot"></span>Syncing…{% else %}Synced {{ kv('last_sync')|when }}{% endif %}
+  </span>
+  <form method="post" action="/sync"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn small">Sync now</button></form>
+  <button class="iconbtn" type="button" id="theme" aria-label="Switch between light and dark mode" title="Light / dark">
+    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg>
+  </button>
 </header>
-{% if kv('last_error') %}<div class="banner error">Last sync failed: {{ kv('last_error') }}</div>{% endif %}
+{% if kv('last_error') %}<div class="banner">Last sync failed: {{ kv('last_error') }}</div>{% endif %}
 <main>{% block content %}{% endblock %}</main>
+<script>
+document.getElementById('theme').addEventListener('click', function () {
+  var dark = document.documentElement.classList.toggle('dark');
+  document.cookie = 'theme=' + (dark ? 'dark' : 'light') + '; path=/; max-age=31536000; samesite=lax';
+});
+</script>
 </body>
 </html>

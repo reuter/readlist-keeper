@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% set nav = 'home' %}
+{% block content %}
+
+{% if not cards %}
+<section class="card empty">
+  <h1>Add your first reading list</h1>
+  <p class="muted">Pick one from the <a href="https://github.com/DieselTech/CBL-ReadingLists" target="_blank" rel="noopener">CBL-ReadingLists</a> collection and paste its link.</p>
+  <a class="btn primary" href="/lists">Add a reading list</a>
+</section>
+{% else %}
+
+<div class="row">
+  <section class="card grow">
+    {% if cont %}
+      {% set lst, s, e = cont %}
+      <div class="hero">
+        <img class="cover" src="/thumb/{{ e.komga_book_id }}" alt="" onerror="this.style.visibility='hidden'">
+        <div>
+          <div class="eyebrow">{{ 'Continue reading' if e.status == 'reading' else 'Read next' }} · {{ lst.name }}</div>
+          <h1>{{ label(e) }}</h1>
+          <span class="chip digital">Komga</span>
+          {% if e.status == 'reading' %}<span class="chip">In progress</span>{% endif %}
+          <p>#{{ e.position }} of {{ s.total }} in the list.
+            {% if s.streak > 1 %}{{ s.streak - 1 }} more ready in a row after this{% else %}The next issue isn't here yet{% endif %}{% if s.up_next and s.up_next.status not in ('reading','unread') and s.up_next.id != e.id %}, then {{ label(s.up_next) }} is {{ STATUS_LABEL.get(s.up_next.status, s.up_next.status)|lower }}{% endif %}.</p>
+          <div class="add">
+            <a class="btn primary" href="{{ komga_book_url(e.komga_book_id) }}" target="_blank" rel="noopener">Open in Komga</a>
+            <a class="btn" href="/lists/{{ lst.id }}#e{{ e.id }}">View list</a>
+          </div>
+        </div>
+      </div>
+    {% else %}
+      <div class="eyebrow">Read next</div>
+      <h2 style="margin-top: 6px">Nothing is ready to read yet</h2>
+      <p class="muted">Turn on auto-download for a list and issues will start arriving.</p>
+    {% endif %}
+  </section>
+
+  <section class="card side">
+    <h2>Your library</h2>
+    <div class="stats">
+      <div class="stat" style="border-top-color: var(--read)"><b>{{ kv('komga_books', '–') }}</b><span>books in Komga</span></div>
+      <div class="stat" style="border-top-color: var(--rchipfg)"><b>{{ kv('komga_read', '–') }}</b><span>read</span></div>
+      <div class="stat" style="border-top-color: var(--have)"><b>{{ kv('komga_series', '–') }}</b><span>series</span></div>
+      <div class="stat" style="border-top-color: var(--amber)"><b>{{ kv('komga_books_with_cv', '–') }}</b><span>tagged with ComicVine IDs</span></div>
+    </div>
+  </section>
+</div>
+
+<section>
+  <div class="section-head">
+    <h2>Reading lists</h2>
+    <a href="/lists">All lists and add new →</a>
+  </div>
+  <div class="listgrid">
+    {% for l, s in cards %}
+    <a class="card listcard" href="/lists/{{ l.id }}">
+      <h3>{{ l.name }}</h3>
+      <div class="bar"><span class="read" style="width:{{ s.pct_read }}%"></span><span class="owned" style="width:{{ s.pct_owned - s.pct_read }}%"></span><span class="coming" style="width:{{ s.pct_coming }}%"></span></div>
+      <div class="small muted">{{ s.read }} read · {{ s.owned }} here · {{ s.coming }} on the way · {{ s.total }} issues</div>
+      {% if s.next_readable %}<div class="small">Next: <b>{{ label(s.next_readable) }}</b></div>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="row">
+  <section class="grow">
+    <div class="section-head"><h2>Recently added to Komga</h2></div>
+    {% if recent %}
+    <div class="covers">
+      {% for b in recent %}
+      <a href="{{ komga_book_url(b.id) }}" target="_blank" rel="noopener">
+        <img src="/thumb/{{ b.id }}" alt="" loading="lazy" onerror="this.removeAttribute('src')">
+        <span>{{ b.series }}{% if b.number %} #{{ b.number }}{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}<p class="muted">Shows up after the next sync.</p>{% endif %}
+  </section>
+  <section class="card side">
+    <h2>Needs a look</h2>
+    {% for e in attention %}
+      <div class="todo"><i></i><div><a href="/lists/{{ e.list_id }}#e{{ e.id }}"><b>{{ label(e) }}</b></a><br><span class="small muted">{{ e.detail or STATUS_LABEL.get(e.status) }}</span></div></div>
+    {% else %}
+      <p class="muted small" style="margin: 12px 0 0">All clear.</p>
+    {% endfor %}
+    {% if attention_total > attention|length %}<p class="small"><a href="/lists">{{ attention_total - attention|length }} more…</a></p>{% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}

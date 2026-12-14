@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% set nav = 'lists' %}
 {% block content %}
 <p class="small"><a href="/lists/{{ e.list_id }}#e{{ e.id }}">← Back to list</a></p>
 <section class="card">
-  <h2>Which file is {{ label(e) }}?</h2>
+  <h1 style="font-size: 26px">Which file is {{ label(e) }}?</h1>
   <p class="muted small">Cover date {{ e.year }}.
     {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %}<a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank">See it on ComicVine</a> to compare covers.{% endif %}
     Your pick is remembered for every list that includes this issue.</p>
@@ -10,7 +11,7 @@
     <input name="q" value="{{ q }}" placeholder="Search Komga">
     <button class="btn">Search</button>
   </form>
-  {% if err %}<div class="banner error">{{ err }}</div>{% endif %}
+  {% if err %}<p style="color: var(--echipfg)">{{ err }}</p>{% endif %}
   <div class="grid">
   {% for b in results %}
     <form method="post" class="pick">
