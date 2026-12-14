@@ -36,6 +36,12 @@ New lists start with **auto-download off**: check the first sync, fix anything u
 | Missing | Not in Komga, and auto-download is off |
 | Skipped | Ignored for progress and downloads |
 
+### Copies outside Komga
+Use **Edit** on any reading-list issue, or **Update issues** on a series page for a range, to record:
+- **Bought digitally** (Kindle, other stores) or **physical** (single, trade, omnibus, one-shot): counts as owned, so it isn't downloaded.
+- **Borrowed** (Libby, Hoopla): you can read it, but it isn't owned, so it still downloads if auto-download is on.
+- **Read / not read**: for issues in Komga this changes Komga's read status (so readers like Apex see it); otherwise it's recorded here as read elsewhere.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 

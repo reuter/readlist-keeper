@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS books (
     read INTEGER, page INTEGER, pages INTEGER, progress_at TEXT, created TEXT, cv_issue_id TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_books_series ON books(series_id, number_sort);
+CREATE TABLE IF NOT EXISTS copies (
+    id INTEGER PRIMARY KEY, issue_key TEXT NOT NULL, format TEXT NOT NULL, source TEXT, created TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_copies_key ON copies(issue_key);
+CREATE TABLE IF NOT EXISTS reads (issue_key TEXT PRIMARY KEY, read_at TEXT);
 CREATE TABLE IF NOT EXISTS log (
     id INTEGER PRIMARY KEY, at TEXT, level TEXT, msg TEXT
 );

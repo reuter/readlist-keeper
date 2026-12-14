@@ -11,11 +11,13 @@ from .config import settings
 from .komga import (Komga, book_series_year, cv_from_file, cv_from_links, cv_volume_from_links, local_path,
                     norm_number, norm_series)
 from .mylar import HAVE, Mylar
+from . import ownership
 
 sync_lock = threading.Lock()
 wake = threading.Event()
 
-OWNED = {"read", "reading", "unread"}
+OWNED = {"read", "reading", "unread", "other"}
+READABLE = {"reading", "unread", "other", "borrowed"}   # you can read these now
 
 
 def _ago(ts: str | None, hours: float) -> bool:
@@ -191,18 +193,30 @@ def run_sync(force_refresh: bool = False):
         updates = []
         progress = []
         all_entries = {}
+        copies = ownership.copies_by_issue()
+        read_else = ownership.read_elsewhere()
+        borrowed_only = set()
         for lst in lists:
             with db.conn() as c:
                 ents = c.execute("SELECT * FROM entries WHERE list_id=? ORDER BY position", (lst["id"],)).fetchall()
             all_entries[lst["id"]] = ents
             for e in ents:
                 book, how = index.match(e, manual)
+                key = e["cv_issue_id"] or (f"book:{book['id']}" if book else None)
+                cps = copies.get(key, []) if key else []
+                owned_cps = [c for c in cps if ownership.kind(c["format"]) != "borrowed"]
                 if e["skip"]:
                     st, detail = "skipped", None
                 elif book:
                     st, detail = _progress_status(book), None
+                elif key in read_else:
+                    st, detail = "read", "Read elsewhere"
+                elif owned_cps:
+                    st, detail = "other", None   # owned outside Komga: nothing to download
                 else:
                     st, detail = "missing", None
+                    if cps:
+                        borrowed_only.add(e["id"])   # still downloads; shown as borrowed below
                 updates.append([book["id"] if book else None, how, st, detail, e["id"]])
                 rp = (book or {}).get("readProgress") or {}
                 progress.append((rp.get("lastModified") or rp.get("readDate"), e["id"]))
@@ -217,6 +231,10 @@ def run_sync(force_refresh: bool = False):
             except Exception as ex:
                 db.log(f"Mylar step failed: {ex}", "error")
         for u in updates:
+            if u[4] in borrowed_only and u[2] not in ("downloaded",):
+                was = u[3]
+                u[2], u[3] = "borrowed", ("Downloading a copy to keep" if u[2] in
+                                            ("wanted", "snatched", "adding", "waiting") else was)
             if u[2] == "missing" and not u[3]:
                 u[3] = "Mylar not configured" if not mylar.enabled else None
 
@@ -460,10 +478,10 @@ def list_summary(list_id: int) -> dict:
     active = [e for e in ents if e["status"] != "skipped"]
     total = len(active)
     read = counts["read"]
-    owned = sum(counts[s] for s in OWNED)
+    owned = sum(counts[s] for s in OWNED) + counts["borrowed"]   # everything you can read right now
     coming = sum(counts[s] for s in ("wanted", "snatched", "downloaded", "adding", "waiting"))
     up_next = next((e for e in active if e["status"] != "read"), None)
-    next_readable = next((e for e in active if e["status"] in ("reading", "unread")), None)
+    next_readable = next((e for e in active if e["status"] in READABLE), None)
     # how many issues you can read in a row from your current spot before hitting a gap
     streak = 0
     started = False
@@ -471,7 +489,7 @@ def list_summary(list_id: int) -> dict:
         if e["status"] == "read" and not started:
             continue
         started = True
-        if e["status"] in ("reading", "unread"):
+        if e["status"] in READABLE:
             streak += 1
         else:
             break

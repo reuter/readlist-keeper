@@ -15,16 +15,22 @@
     {% if cont %}
       {% set lst, s, e = cont %}
       <div class="hero">
-        <img class="cover" src="/thumb/{{ e.komga_book_id }}" alt="">
+        {% if e.komga_book_id %}<img class="cover" src="/thumb/{{ e.komga_book_id }}" alt="">{% endif %}
         <div>
           <div class="eyebrow">{{ 'Continue reading' if e.status == 'reading' else 'Read next' }} · {{ lst.name }}</div>
           <h1>{{ label(e) }}</h1>
-          <span class="chip digital">Komga</span>
+          {% if e.komga_book_id %}<span class="chip digital">Komga</span>{% endif %}
+          {% for c in cont_copies %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}
           {% if e.status == 'reading' %}<span class="chip">In progress</span>{% endif %}
           <p>#{{ e.position }} of {{ s.total }} in the list.
             {% if s.streak > 1 %}{{ s.streak - 1 }} more ready in a row after this{% else %}The next issue isn't here yet{% endif %}{% if s.up_next and s.up_next.status not in ('reading','unread') and s.up_next.id != e.id %}, then {{ label(s.up_next) }} is {{ STATUS_LABEL.get(s.up_next.status, s.up_next.status)|lower }}{% endif %}.</p>
           <div class="add">
+            {% if e.komga_book_id %}
             <a class="btn primary" href="{{ komga_book_url(e.komga_book_id) }}" target="_blank" rel="noopener">Open in Komga</a>
+            {% else %}
+            <form method="post" action="/entries/{{ e.id }}/read"><input type="hidden" name="value" value="1"><input type="hidden" name="back" value="/">
+              <button class="btn primary">I've read it</button></form>
+            {% endif %}
             <a class="btn" href="/lists/{{ lst.id }}#e{{ e.id }}">View list</a>
           </div>
         </div>
@@ -41,9 +47,10 @@
     <div class="stats">
       <div class="stat" style="border-top-color: var(--read)"><b>{{ kv('komga_books', '–') }}</b><span>books in Komga</span></div>
       <div class="stat" style="border-top-color: var(--rchipfg)"><b>{{ kv('komga_read', '–') }}</b><span>read</span></div>
-      <div class="stat" style="border-top-color: var(--have)"><b>{{ kv('komga_series', '–') }}</b><span>series</span></div>
-      <div class="stat" style="border-top-color: var(--amber)"><b>{{ kv('komga_books_with_cv', '–') }}</b><span>tagged with ComicVine IDs</span></div>
+      <div class="stat" style="border-top-color: var(--have)"><b>{{ elsewhere.get('digital', 0) }}</b><span>bought digitally (Kindle, stores)</span></div>
+      <div class="stat" style="border-top-color: var(--amber)"><b>{{ elsewhere.get('physical', 0) }}</b><span>physical on your shelf</span></div>
     </div>
+    <p class="small muted" style="margin: 12px 0 0">{{ kv('komga_series', '–') }} series in Komga · {{ kv('komga_books_with_cv', '–') }} tagged with ComicVine IDs{% if elsewhere.get('borrowed') %} · {{ elsewhere.get('borrowed') }} borrowed{% endif %}</p>
   </section>
 </div>
 
