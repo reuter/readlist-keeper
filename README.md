@@ -47,6 +47,11 @@ Use **Edit** on any reading-list issue, or **Update issues** on a series page fo
 - **Link a Komga file** to a collection if you have it as one digital file. Your Komga read lists then show the file in place of its issues, and read status flows both ways: finishing the file marks the issues read, and reading every issue marks the file read. Un-reads aren't passed on.
 - **Read another issue instead…** (Edit menu): e.g. *Doctor Strange: Season One* in place of *Strange Tales #115*. The replaced issue shows as **Covered**: not downloaded and left out of progress, unless you get or read it anyway.
 
+### Events and combined lists
+- **Add an event or another list** (link on a reading list's page): pick one of your lists, or import one by link, and choose where it goes. The app suggests the spot where the event's first tie-in already is. Issues the two lists share are read once, inside the event.
+- **Combine lists** (Reading lists page): read several lists one after another, each issue once.
+- Each list keeps its own original order, so when a list changes upstream, every list built from it updates too. Removing an event puts the list back as it was; skipped issues stay skipped.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 

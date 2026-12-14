@@ -14,12 +14,50 @@
     </div>
     <div class="bar"><span class="read" style="width:{{ s.pct_read }}%"></span><span class="owned" style="width:{{ s.pct_owned - s.pct_read }}%"></span><span class="coming" style="width:{{ s.pct_coming }}%"></span></div>
     <div class="small muted">{{ s.read }} read · {{ s.owned }} here · {{ s.coming }} on the way · {{ s.missing }} missing · {{ s.total }} issues</div>
+    {% if (l.kind or 'cbl') == 'combined' %}<div class="small">Combined from {{ n_parts.get(l.id, 0) }} lists</div>
+    {% elif n_parts.get(l.id) %}<div class="small">Includes {{ n_parts[l.id] }} event{{ 's' if n_parts[l.id] != 1 }} or list{{ 's' if n_parts[l.id] != 1 }}</div>{% endif %}
+    {% if used_in.get(l.id) %}<div class="small muted">Used inside {{ used_in[l.id] }} other list{{ 's' if used_in[l.id] != 1 }}</div>{% endif %}
     {% if s.counts.get('downloaded') or s.counts.get('error') %}<div class="small" style="color: var(--ambertext)">{{ s.counts.get('downloaded',0) + s.counts.get('error',0) }} need a look</div>{% endif %}
   </a>
   {% else %}
   <p class="muted">No lists yet.</p>
   {% endfor %}
 </div>
+
+{% if cards|length >= 2 %}
+<section class="card">
+  <details class="collform">
+    <summary><h2 style="display: inline">Combine lists</h2> <span class="small muted">read several lists one after another, each issue once</span></summary>
+    <form method="post" action="/lists/combined" style="display: grid; gap: 10px; margin-top: 12px; max-width: 640px">
+      <input name="name" placeholder="Name, e.g. Doctor Strange + events" aria-label="Combined list name" required>
+      <div class="small muted">Tick them in reading order. You can change the order later by removing and re-adding.</div>
+      {% for l, s in cards if (l.kind or 'cbl') != 'combined' %}
+        <label class="subopt"><input type="checkbox" name="lists" value="{{ l.id }}" class="ordered"><span>{{ l.name }} <span class="muted small">{{ s.total }} issues</span></span><span class="ordnum small muted" style="margin-left: auto"></span></label>
+      {% endfor %}
+      <div><button class="btn primary">Create combined list</button></div>
+    </form>
+  </details>
+</section>
+<script>
+// number the ticked lists in the order they were ticked, and submit them in that order
+(function () {
+  var order = [];
+  document.querySelectorAll('input.ordered').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      order = order.filter(function (x) { return x !== cb; });
+      if (cb.checked) order.push(cb);
+      document.querySelectorAll('input.ordered').forEach(function (x) { x.closest('label').querySelector('.ordnum').textContent = ''; });
+      order.forEach(function (x, i) { x.closest('label').querySelector('.ordnum').textContent = '#' + (i + 1); });
+    });
+  });
+  var f = document.querySelector('form[action="/lists/combined"]');
+  if (f) f.addEventListener('submit', function () {
+    order.forEach(function (x) { x.parentNode.appendChild(x); });   // keep DOM order = tick order
+    var box = f; order.forEach(function (x) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'lists'; h.value = x.value; box.appendChild(h); x.name = ''; });
+  });
+})();
+</script>
+{% endif %}
 
 <section class="card">
   <h2>Add a reading list</h2>

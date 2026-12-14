@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% set nav = 'lists' %}
+{% set combined = (lst.kind or 'cbl') == 'combined' %}
+{% block title %}{{ 'Lists in' if combined else 'Events in' }} {{ lst.name }} · Readlist Keeper{% endblock %}
+{% block content %}
+<a class="small" href="/lists/{{ lst.id }}">← {{ lst.name }}</a>
+<h1>{% if combined %}Lists in this combined list{% else %}Add an event or another list{% endif %}</h1>
+<p class="muted" style="margin: 0; max-width: 760px">
+  {% if combined %}Lists are read one after another, in this order. An issue that's in more than one list appears once, in the first list that has it.
+  {% else %}The whole list goes in at the point you pick, e.g. a crossover event's full reading order. Issues it shares with <b>{{ lst.name }}</b> (usually its tie-ins) are read once, inside the event, so they move there from their old spots.{% endif %}
+</p>
+
+{% if parts %}
+<section class="card">
+  <h2>Already included</h2>
+  {% for p in parts %}
+    <form method="post" action="/parts/{{ p.id }}/delete" class="menurow" style="padding: 10px 0; border-top: {{ '0' if loop.first else '1px solid var(--line)' }}">
+      <span><a href="/lists/{{ p.child_list_id }}"><b>{{ p.child_name }}</b></a>
+        {% if not combined %}<span class="small muted"> · {% if p.before_key %}inserted before {{ (base|selectattr(0, 'equalto', p.before_key)|map(attribute=1)|first or {}).get('series', 'an issue') }} #{{ (base|selectattr(0, 'equalto', p.before_key)|map(attribute=1)|first or {}).get('number', '') }}{% else %}at the end{% endif %}</span>{% endif %}</span>
+      <button class="btn small ghost danger">Remove</button>
+    </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ 'Add a list' if combined else 'Add an event or list' }}</h2>
+  {% if not child %}
+  <form method="get" class="add" style="margin-top: 12px">
+    <select name="child" class="select" aria-label="Pick a list" required style="flex: 1; min-width: 240px">
+      <option value="">Pick one of your lists…</option>
+      {% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+    </select>
+    <button class="btn">Next</button>
+  </form>
+  <p class="small muted" style="margin: 14px 0 6px">Or add one from a link. It's imported as its own list too, with auto-download off.</p>
+  <form method="post" action="/lists/{{ lst.id }}/parts" class="add">
+    <input name="url" type="url" placeholder="https://github.com/DieselTech/CBL-ReadingLists/blob/main/…/Event.cbl" aria-label="Reading list link" style="flex: 1">
+    <button class="btn">Import</button>
+  </form>
+  {% else %}
+  {% set picked = others|selectattr('id', 'equalto', child)|first %}
+  <form method="post" action="/lists/{{ lst.id }}/parts" style="display: grid; gap: 12px; margin-top: 12px; max-width: 760px">
+    <input type="hidden" name="child" value="{{ child }}">
+    <div><b>{{ picked.name if picked else 'That list' }}</b>
+      {% if not combined %}<span class="muted small"> · shares {{ shared }} issue{{ 's' if shared != 1 }} with this list</span>{% endif %}</div>
+    {% if not combined %}
+    <label class="small">Insert it
+      <select name="before_key" class="select" style="display: block; width: 100%; margin: 6px 0 0">
+        {% for k, b in base %}<option value="{{ k }}" {{ 'selected' if k == suggested }}>before #{{ loop.index }}: {{ b.series }}{% if b.volume %} ({{ b.volume }}){% endif %} #{{ b.number }}{% if k == suggested %} — where its first tie-in is now{% endif %}</option>{% endfor %}
+        <option value="" {{ 'selected' if not suggested }}>at the end</option>
+      </select></label>
+    {% endif %}
+    <div class="add"><button class="btn primary">Add it</button><a class="btn ghost" href="/lists/{{ lst.id }}/parts">Pick a different list</a></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

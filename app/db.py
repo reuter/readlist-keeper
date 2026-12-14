@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS lists (
     auto_fetch INTEGER NOT NULL DEFAULT 0,
     sync_readlist INTEGER NOT NULL DEFAULT 1,
     last_fetched TEXT,
-    created TEXT
+    created TEXT,
+    base_books TEXT,
+    kind TEXT DEFAULT 'cbl'
 );
 CREATE TABLE IF NOT EXISTS entries (
     id INTEGER PRIMARY KEY,
@@ -31,7 +33,7 @@ CREATE TABLE IF NOT EXISTS entries (
     cv_series_id TEXT, cv_issue_id TEXT,
     skip INTEGER NOT NULL DEFAULT 0,
     komga_book_id TEXT, matched_by TEXT,
-    status TEXT, detail TEXT, progress_at TEXT,
+    status TEXT, detail TEXT, progress_at TEXT, source_list INTEGER,
     UNIQUE(list_id, position)
 );
 CREATE INDEX IF NOT EXISTS ix_entries_list ON entries(list_id, position);
@@ -67,6 +69,10 @@ CREATE TABLE IF NOT EXISTS bundles (
     id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT, by_key TEXT, format TEXT, source TEXT,
     komga_book_id TEXT, last_tpb_read INTEGER, last_all_read INTEGER, created TEXT
 );
+CREATE TABLE IF NOT EXISTS list_parts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER NOT NULL, child_list_id INTEGER NOT NULL,
+    mode TEXT NOT NULL, before_key TEXT, created TEXT
+);
 CREATE TABLE IF NOT EXISTS bundle_items (
     bundle_id INTEGER NOT NULL, issue_key TEXT NOT NULL, PRIMARY KEY (bundle_id, issue_key)
 );
@@ -89,6 +95,13 @@ def init(path: str | None = None):
         cols = {r["name"] for r in c.execute("PRAGMA table_info(entries)")}
         if "progress_at" not in cols:  # databases from v1
             c.execute("ALTER TABLE entries ADD COLUMN progress_at TEXT")
+        if "source_list" not in cols:
+            c.execute("ALTER TABLE entries ADD COLUMN source_list INTEGER")
+        lcols = {r["name"] for r in c.execute("PRAGMA table_info(lists)")}
+        if "base_books" not in lcols:
+            c.execute("ALTER TABLE lists ADD COLUMN base_books TEXT")
+        if "kind" not in lcols:
+            c.execute("ALTER TABLE lists ADD COLUMN kind TEXT DEFAULT 'cbl'")
         if "bundle_id" not in {r["name"] for r in c.execute("PRAGMA table_info(copies)")}:
             c.execute("ALTER TABLE copies ADD COLUMN bundle_id INTEGER")
 
