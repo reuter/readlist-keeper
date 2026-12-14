@@ -103,6 +103,14 @@ class Komga:
             return None
         return r.content, r.headers.get("content-type", "image/jpeg")
 
+    def set_read(self, book_id: str, read: bool):
+        if read:
+            _check(self.c.patch(f"/api/v1/books/{book_id}/read-progress", json={"completed": True}))
+        else:
+            r = self.c.delete(f"/api/v1/books/{book_id}/read-progress")
+            if r.status_code != 404:
+                _check(r)
+
     def scan_library(self, library_id: str):
         _check(self.c.post(f"/api/v1/libraries/{library_id}/scan"))
 

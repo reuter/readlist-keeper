@@ -3,6 +3,7 @@
 {% block title %}{{ s.title }} · Readlist Keeper{% endblock %}
 {% block content %}
 <a class="small" href="/collection">← Collection</a>
+{% if request.query_params.get('msg') %}<div class="card notice">{{ request.query_params.get('msg') }}</div>{% endif %}
 
 <section class="row" style="align-items: flex-start">
   <img class="cover" style="width: 150px" src="/thumb/series/{{ s.id }}" alt="">
@@ -26,12 +27,28 @@
   <section class="grow">
     <div class="section-head">
       <h2>Issues</h2>
-      <div class="legend" style="margin: 0"><span><i class="sw read"></i>Read</span><span><i class="sw reading"></i>In progress</span><span><i class="sw unread"></i>Not read</span><span><i class="sw coming"></i>On the way</span><span><i class="sw missing"></i>Missing</span></div>
+      <div class="legend" style="margin: 0"><span><i class="sw read"></i>Read</span><span><i class="sw reading"></i>In progress</span><span><i class="sw unread"></i>Not read</span><span><i class="sw other"></i>Owned elsewhere</span><span><i class="sw borrowed"></i>Borrowed</span><span><i class="sw coming"></i>On the way</span><span><i class="sw missing"></i>Missing</span></div>
     </div>
+    <form method="post" action="/series/{{ s.id }}/bulk" class="card bulk">
+      <b>Update issues</b>
+      <label>from # <input name="from_n" value="{{ tiles[0].n if tiles else '' }}" size="5" aria-label="From issue"></label>
+      <label>to # <input name="to_n" value="{{ tiles[-1].n if tiles else '' }}" size="5" aria-label="To issue"></label>
+      <select name="action" class="select" aria-label="Change">
+        <option value="read">Mark as read</option>
+        <option value="unread">Mark as not read</option>
+        <optgroup label="I have them">
+          {% for key, (name, short, kind) in FORMATS.items() %}<option value="copy:{{ key }}">{{ name }}</option>{% endfor %}
+        </optgroup>
+        <option value="removecopies">Remove copies I added</option>
+      </select>
+      <input name="source" placeholder="Where? (optional)" aria-label="Where" style="width: 170px">
+      <button class="btn small primary">Apply</button>
+      <span class="small muted">Read status for issues in Komga is changed in Komga too.</span>
+    </form>
     <div class="tiles">
       {% for t in tiles %}
         {% if t.book_id %}
-          <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}">#{{ t.n }}<span>{{ t.label }}</span></a>
+          <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %}">#{{ t.n }}<span>{{ t.label }}{% if t.copies %} +{{ t.copies|length }}{% endif %}</span></a>
         {% else %}
           <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}</span></a>
         {% endif %}
@@ -45,6 +62,7 @@
     <section class="card">
       <h3>Your copies</h3>
       <div class="todo"><i style="background: var(--read)"></i><div><b>{{ s.books_count }} digital issue{{ 's' if s.books_count != 1 }}</b><br><span class="small muted">In Komga{% if s.cv_volume_id %} · <a href="https://comicvine.gamespot.com/volume/4050-{{ s.cv_volume_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}</span></div></div>
+      {% if elsewhere %}<div class="todo"><i style="background: var(--pchipfg)"></i><div><b>{{ elsewhere }} owned elsewhere</b><br><span class="small muted">Kindle, stores or your shelf — these won't be downloaded</span></div></div>{% endif %}
     </section>
     <section class="card">
       <h3>In your reading lists</h3>

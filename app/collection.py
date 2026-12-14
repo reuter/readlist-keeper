@@ -2,7 +2,7 @@
 import re
 from collections import defaultdict
 
-from . import db
+from . import db, ownership
 
 PAGE_SIZE = 40
 STATUS_FILTERS = {
@@ -94,23 +94,40 @@ def series_detail(series_id: str) -> dict | None:
                 f"SELECT e.*, l.name AS list_name FROM entries e JOIN lists l ON l.id = e.list_id "
                 f"WHERE e.cv_series_id IN ({ph}) ORDER BY e.list_id, e.position", list(cv_series)).fetchall()
     owned = set(book_ids)
+    keys = [b["cv_issue_id"] or f"book:{b['id']}" for b in books] + \
+           [e["cv_issue_id"] or f"pos:{e['list_id']}:{e['position']}" for e in entries]
+    cps = ownership.copies_by_issue(keys)
+    read_else = ownership.read_elsewhere()
     tiles = []
+    seen = set()
     for b in books:
-        tiles.append({"n": b["number"], "sort": b["number_sort"], "book_id": b["id"],
+        key = b["cv_issue_id"] or f"book:{b['id']}"
+        seen.add(key)
+        tiles.append({"n": b["number"], "sort": b["number_sort"], "book_id": b["id"], "key": key,
+                      "copies": cps.get(key, []),
                       "cls": "read" if b["read"] else ("reading" if b["page"] else "unread"),
                       "label": "Read" if b["read"] else (f"Page {b['page']}" if b["page"] else "Not read")})
-    seen = set()
     for e in entries:
         if e["komga_book_id"] in owned or e["status"] == "skipped":
             continue
-        key = e["cv_issue_id"] or f"{e['series']}#{e['number']}"
+        key = e["cv_issue_id"] or f"pos:{e['list_id']}:{e['position']}"
         if key in seen:
             continue
         seen.add(key)
-        coming = e["status"] in COMING
-        tiles.append({"n": e["number"], "sort": _num(e["number"]), "entry": e,
-                      "cls": "coming" if coming else "missing",
-                      "label": "On the way" if coming else "Missing"})
+        have = cps.get(key, [])
+        owned_have = [c for c in have if ownership.kind(c["format"]) != "borrowed"]
+        if key in read_else:
+            cls, lbl = "read", "Read"
+        elif owned_have:
+            cls, lbl = "other", ownership.FORMATS[owned_have[0]["format"]][1]
+        elif have:
+            cls, lbl = "borrowed", ownership.FORMATS[have[0]["format"]][1]
+        elif e["status"] in COMING:
+            cls, lbl = "coming", "On the way"
+        else:
+            cls, lbl = "missing", "Missing"
+        tiles.append({"n": e["number"], "sort": _num(e["number"]), "entry": e, "key": key,
+                      "copies": have, "cls": cls, "label": lbl})
     tiles.sort(key=lambda t: t["sort"])
     per_list = defaultdict(lambda: {"total": 0, "owned": 0, "read": 0, "name": "", "id": None})
     for e in entries:
@@ -122,5 +139,7 @@ def series_detail(series_id: str) -> dict | None:
         p["owned"] += e["status"] in ("read", "reading", "unread")
         p["read"] += e["status"] == "read"
     missing = sum(1 for t in tiles if t["cls"] == "missing")
+    elsewhere = sum(1 for t in tiles if any(ownership.kind(c["format"]) != "borrowed" for c in t["copies"]))
     coming = sum(1 for t in tiles if t["cls"] == "coming")
-    return {"s": s, "tiles": tiles, "lists": list(per_list.values()), "missing": missing, "coming": coming}
+    return {"s": s, "tiles": tiles, "lists": list(per_list.values()), "missing": missing, "coming": coming,
+            "elsewhere": elsewhere}
