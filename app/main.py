@@ -1,3 +1,4 @@
+import json
 import threading
 from pathlib import Path
 
@@ -52,7 +53,16 @@ def when(ts: str | None) -> str:
 
 
 templates.env.filters["when"] = when
-templates.env.globals.update(settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
+
+
+def komga_book_url(book_id: str) -> str:
+    return f"{settings.komga_link_base}/book/{book_id}"
+
+
+def komga_readlist_url(rl_id: str) -> str:
+    # Komga's web app uses the singular /readlist/<id>
+    return f"{settings.komga_link_base}/readlist/{rl_id}"
+templates.env.globals.update(komga_book_url=komga_book_url, komga_readlist_url=komga_readlist_url, settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
                              kv=db.kv_get, FILTERS=FILTERS)
 
 
@@ -67,13 +77,48 @@ def _wake():
     sync.wake.set()
 
 
+def _continue_reading(lists_with_summary):
+    """The issue to pick up next: whatever you read most recently, in the list it belongs to."""
+    with db.conn() as c:
+        last = c.execute(
+            "SELECT * FROM entries WHERE progress_at IS NOT NULL AND status != 'skipped' "
+            "ORDER BY progress_at DESC LIMIT 1").fetchone()
+    by_id = {l["id"]: (l, s) for l, s in lists_with_summary}
+    if last and last["list_id"] in by_id:
+        lst, s = by_id[last["list_id"]]
+        if last["status"] == "reading":
+            return lst, s, last
+        if s["next_readable"]:
+            return lst, s, s["next_readable"]
+    for lst, s in lists_with_summary:
+        if s["next_readable"]:
+            return lst, s, s["next_readable"]
+    return None
+
+
 @app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request):
+def home(request: Request):
     with db.conn() as c:
         lists = c.execute("SELECT * FROM lists ORDER BY name").fetchall()
-        log = c.execute("SELECT * FROM log ORDER BY id DESC LIMIT 8").fetchall()
+        attention = c.execute(
+            "SELECT e.*, l.name AS list_name FROM entries e JOIN lists l ON l.id = e.list_id "
+            "WHERE e.status IN ('downloaded', 'error') ORDER BY l.name, e.position LIMIT 6").fetchall()
+        attention_total = c.execute(
+            "SELECT COUNT(*) FROM entries WHERE status IN ('downloaded', 'error')").fetchone()[0]
     cards = [(l, sync.list_summary(l["id"])) for l in lists]
-    return templates.TemplateResponse(request, "dashboard.html", {"cards": cards, "log": log})
+    recent = json.loads(db.kv_get("recent_books", "[]") or "[]")
+    return templates.TemplateResponse(request, "home.html", {
+        "cards": cards, "cont": _continue_reading(cards), "recent": recent[:5],
+        "attention": attention, "attention_total": attention_total,
+    })
+
+
+@app.get("/lists", response_class=HTMLResponse)
+def lists_page(request: Request):
+    with db.conn() as c:
+        lists = c.execute("SELECT * FROM lists ORDER BY name").fetchall()
+    cards = [(l, sync.list_summary(l["id"])) for l in lists]
+    return templates.TemplateResponse(request, "lists.html", {"cards": cards})
 
 
 @app.post("/lists")
@@ -87,7 +132,7 @@ async def add_list(url: str = Form(""), file: UploadFile | None = File(None)):
             raise ValueError("Paste a link or choose a .cbl file.")
     except Exception as ex:
         db.log(f"Couldn't import list: {ex}", "error")
-        return RedirectResponse("/?err=" + str(ex)[:200], status_code=303)
+        return RedirectResponse("/lists?err=" + str(ex)[:200], status_code=303)
     _wake()
     return RedirectResponse(f"/lists/{list_id}", status_code=303)
 
@@ -122,7 +167,7 @@ def delete_list(list_id: int):
     with db.conn() as c:
         c.execute("DELETE FROM lists WHERE id=?", (list_id,))
     db.log(f"Removed list {list_id} (its Komga read list and your files are untouched)")
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/lists", status_code=303)
 
 
 @app.post("/sync")

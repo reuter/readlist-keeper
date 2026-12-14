@@ -184,6 +184,7 @@ def run_sync(force_refresh: bool = False):
 
         # 1) match every entry against Komga
         updates = []
+        progress = []
         all_entries = {}
         for lst in lists:
             with db.conn() as c:
@@ -198,6 +199,8 @@ def run_sync(force_refresh: bool = False):
                 else:
                     st, detail = "missing", None
                 updates.append([book["id"] if book else None, how, st, detail, e["id"]])
+                rp = (book or {}).get("readProgress") or {}
+                progress.append((rp.get("lastModified") or rp.get("readDate"), e["id"]))
         status_by_entry = {u[4]: u for u in updates}
 
         # 2) Mylar: show what it knows, and ask for what's missing on auto-fetch lists
@@ -214,6 +217,7 @@ def run_sync(force_refresh: bool = False):
 
         with db.conn() as c:
             c.executemany("UPDATE entries SET komga_book_id=?, matched_by=?, status=?, detail=? WHERE id=?", updates)
+            c.executemany("UPDATE entries SET progress_at=? WHERE id=?", progress)
 
         # 3) nudge Komga to pick up files Mylar finished downloading
         if komga_scan_needed and _ago(db.kv_get("last_komga_scan"), 1):
@@ -238,6 +242,7 @@ def run_sync(force_refresh: bool = False):
         db.kv_set("last_error", "")
         db.kv_set("komga_books", len(books))
         db.kv_set("komga_books_with_cv", len(index.by_cv))
+        _library_stats(books)
         db.log(f"Sync done in {time.time() - started:.0f}s — {len(books)} books in Komga, "
                f"{len(index.by_cv)} with ComicVine IDs")
     except Exception as ex:
@@ -368,6 +373,22 @@ def _sync_readlist(komga: Komga, lst):
     with db.conn() as c:
         c.execute("UPDATE lists SET komga_readlist_id=?, komga_readlist_books=? WHERE id=?",
                   (rl_id, json.dumps(ids), lst["id"]))
+
+
+def _library_stats(books: list[dict]):
+    """Numbers and recent additions for the home screen."""
+    live = [b for b in books if not b.get("deleted")]
+    read = sum(1 for b in live if (b.get("readProgress") or {}).get("completed"))
+    reading = sum(1 for b in live if (b.get("readProgress") or {}) and not b["readProgress"].get("completed"))
+    db.kv_set("komga_read", read)
+    db.kv_set("komga_reading", reading)
+    db.kv_set("komga_series", len({b.get("seriesId") for b in live}))
+    recent = sorted(live, key=lambda b: b.get("created") or "", reverse=True)[:10]
+    db.kv_set("recent_books", json.dumps([{
+        "id": b["id"], "series": b.get("seriesTitle") or "",
+        "number": (b.get("metadata") or {}).get("number") or "",
+        "read": bool((b.get("readProgress") or {}).get("completed")),
+    } for b in recent]))
 
 
 # ---------------- summaries for the UI ----------------

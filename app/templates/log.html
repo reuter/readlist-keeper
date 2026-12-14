@@ -1,10 +1,10 @@
 {% extends "base.html" %}
+{% set nav = 'log' %}
 {% block content %}
-<p class="small"><a href="/">← All lists</a></p>
 <section class="card">
   <h2>Activity</h2>
   <form method="post" action="/sync"><input type="hidden" name="refresh" value="1"><input type="hidden" name="back" value="/log">
-    <button class="btn small">Sync and re-download all lists now</button></form>
+    <button class="btn small" style="margin: 8px 0 12px">Sync and re-download all lists now</button></form>
   <ul class="log">{% for r in rows %}<li class="{{ r.level }}"><span class="muted">{{ r.at|when }}</span> {{ r.msg }}</li>{% endfor %}</ul>
 </section>
 {% endblock %}

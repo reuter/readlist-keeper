@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS entries (
     cv_series_id TEXT, cv_issue_id TEXT,
     skip INTEGER NOT NULL DEFAULT 0,
     komga_book_id TEXT, matched_by TEXT,
-    status TEXT, detail TEXT,
+    status TEXT, detail TEXT, progress_at TEXT,
     UNIQUE(list_id, position)
 );
 CREATE INDEX IF NOT EXISTS ix_entries_list ON entries(list_id, position);
@@ -64,6 +64,9 @@ def init(path: str | None = None):
     os.makedirs(os.path.dirname(_path), exist_ok=True)
     with conn() as c:
         c.executescript(SCHEMA)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(entries)")}
+        if "progress_at" not in cols:  # databases from v1
+            c.execute("ALTER TABLE entries ADD COLUMN progress_at TEXT")
 
 
 @contextmanager
