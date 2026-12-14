@@ -1,5 +1,6 @@
 """The sync loop: reading lists -> match against Komga -> ask Mylar for what's missing -> keep Komga read lists current."""
 import json
+import re
 import threading
 import time
 from collections import Counter, defaultdict
@@ -7,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import cbl, db
 from .config import settings
-from .komga import (Komga, book_series_year, cv_from_file, cv_from_links, local_path,
+from .komga import (Komga, book_series_year, cv_from_file, cv_from_links, cv_volume_from_links, local_path,
                     norm_number, norm_series)
 from .mylar import HAVE, Mylar
 
@@ -178,6 +179,10 @@ def run_sync(force_refresh: bool = False):
         komga = Komga()
         books = komga.all_books()
         index = Index(books)
+        try:
+            _cache_library(komga.all_series(), books, index)
+        except Exception as ex:
+            db.log(f"Couldn't refresh the collection view from Komga: {ex}", "warn")
         with db.conn() as c:
             manual = {r["cv_issue_id"]: r["komga_book_id"] for r in c.execute("SELECT * FROM mappings")}
             lists = c.execute("SELECT * FROM lists").fetchall()
@@ -373,6 +378,61 @@ def _sync_readlist(komga: Komga, lst):
     with db.conn() as c:
         c.execute("UPDATE lists SET komga_readlist_id=?, komga_readlist_books=? WHERE id=?",
                   (rl_id, json.dumps(ids), lst["id"]))
+
+
+def _year(s: str | None) -> str | None:
+    return s[:4] if s and len(s) >= 4 and s[:4].isdigit() else None
+
+
+def _cache_library(series: list[dict], books: list[dict], index: "Index"):
+    """Keep a local copy of Komga's series and books for the Collection and series pages."""
+    cv_of = {b["id"]: cv for cv, b in index.by_cv.items()}
+    last_read: dict[str, str] = {}
+    book_rows = []
+    for b in books:
+        if b.get("deleted"):
+            continue
+        m = b.get("metadata") or {}
+        rp = b.get("readProgress") or {}
+        at = rp.get("lastModified") or rp.get("readDate")
+        if at and at > last_read.get(b.get("seriesId"), ""):
+            last_read[b.get("seriesId")] = at
+        try:
+            ns = float(m.get("numberSort"))
+        except (TypeError, ValueError):
+            try:
+                ns = float(b.get("number"))
+            except (TypeError, ValueError):
+                ns = 0.0
+        book_rows.append((
+            b["id"], b.get("seriesId"), m.get("number") or str(b.get("number") or ""), ns,
+            m.get("title") or b.get("name"), 1 if rp.get("completed") else 0,
+            rp.get("page") or 0, (b.get("media") or {}).get("pagesCount") or 0,
+            at, b.get("created"), cv_of.get(b["id"]),
+        ))
+    series_rows = []
+    for s in series:
+        if s.get("deleted"):
+            continue
+        m = s.get("metadata") or {}
+        bm = s.get("booksMetadata") or {}
+        title = m.get("title") or s.get("name") or ""
+        year = _year(bm.get("releaseDate"))
+        if not year:
+            ym = re.search(r"\((\d{4})\)", s.get("name") or "")
+            year = ym.group(1) if ym else None
+        series_rows.append((
+            s["id"], title, m.get("titleSort") or title, m.get("publisher") or "", year,
+            m.get("summary") or bm.get("summary") or "",
+            s.get("booksCount") or 0, s.get("booksReadCount") or 0, s.get("booksUnreadCount") or 0,
+            s.get("booksInProgressCount") or 0, m.get("totalBookCount"),
+            cv_volume_from_links(s), s.get("created"), last_read.get(s["id"]),
+        ))
+    with db.conn() as c:
+        c.execute("DELETE FROM books")
+        c.executemany("INSERT INTO books VALUES (?,?,?,?,?,?,?,?,?,?,?)", book_rows)
+        c.execute("DELETE FROM series")
+        c.executemany("INSERT INTO series VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", series_rows)
 
 
 def _library_stats(books: list[dict]):

@@ -24,6 +24,20 @@ def _check(r: httpx.Response):
         raise RuntimeError(f"Komga {r.request.method} {r.url.path} -> {r.status_code}: {str(msg)[:300]}")
 
 
+# The client defaults to asking for JSON; Komga answers 406 if a cover is requested that way.
+IMAGE_ACCEPT = {"Accept": "image/jpeg, image/webp, image/png, image/*"}
+_thumb_warned = False
+
+
+def _thumb_failed(r: httpx.Response):
+    """Log the first cover failure once, so a systematic problem shows up in Activity."""
+    global _thumb_warned
+    if not _thumb_warned and r.status_code != 404:
+        _thumb_warned = True
+        from . import db
+        db.log(f"Komga refused a cover ({r.status_code} for {r.request.url.path}); covers may be missing", "warn")
+
+
 class Komga:
     def __init__(self):
         headers = {"Accept": "application/json"}
@@ -62,9 +76,30 @@ class Komga:
         _check(r)
         return r.json()
 
-    def thumbnail(self, book_id: str) -> tuple[bytes, str] | None:
-        r = self.c.get(f"/api/v1/books/{book_id}/thumbnail")
+    def all_series(self) -> list[dict]:
+        body = {}
+        if settings.KOMGA_LIBRARY_ID:
+            body = {"condition": {"libraryId": {"operator": "is", "value": settings.KOMGA_LIBRARY_ID}}}
+        r = self.c.post("/api/v1/series/list", params={"unpaged": "true"}, json=body)
+        if r.status_code in (404, 405):  # older Komga
+            params = {"unpaged": "true"}
+            if settings.KOMGA_LIBRARY_ID:
+                params["library_id"] = settings.KOMGA_LIBRARY_ID
+            r = self.c.get("/api/v1/series", params=params)
+        _check(r)
+        return r.json().get("content", [])
+
+    def series_thumbnail(self, series_id: str) -> tuple[bytes, str] | None:
+        r = self.c.get(f"/api/v1/series/{series_id}/thumbnail", headers=IMAGE_ACCEPT)
         if r.status_code != 200:
+            _thumb_failed(r)
+            return None
+        return r.content, r.headers.get("content-type", "image/jpeg")
+
+    def thumbnail(self, book_id: str) -> tuple[bytes, str] | None:
+        r = self.c.get(f"/api/v1/books/{book_id}/thumbnail", headers=IMAGE_ACCEPT)
+        if r.status_code != 200:
+            _thumb_failed(r)
             return None
         return r.content, r.headers.get("content-type", "image/jpeg")
 
@@ -162,6 +197,17 @@ def cv_from_file(path: str) -> str | None:
         return m.group(1)
     m = CV_ISSUE_IN_NOTES.search(root.findtext("Notes") or "")
     return m.group(1) if m else None
+
+
+CV_VOLUME_IN_URL = re.compile(r"4050-(\d+)")
+
+
+def cv_volume_from_links(series: dict) -> str | None:
+    for link in (series.get("metadata") or {}).get("links") or []:
+        m = CV_VOLUME_IN_URL.search(link.get("url") or "")
+        if m and "comicvine" in (link.get("url") or ""):
+            return m.group(1)
+    return None
 
 
 def book_series_year(book: dict) -> str | None:

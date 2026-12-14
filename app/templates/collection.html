@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% set nav = 'collection' %}
+{% block title %}Collection · Readlist Keeper{% endblock %}
+{% macro qs(over) -%}
+{%- set d = dict(p, **over) -%}
+?{% for k, v in d.items() if v not in ('', 0, None) %}{{ k }}={{ v|urlencode }}{% if not loop.last %}&amp;{% endif %}{% endfor %}
+{%- endmacro %}
+{% block content %}
+<div class="row" style="align-items: flex-start">
+  <aside class="filtercol">
+    <div class="filtergroup">
+      <div class="eyebrow">Reading</div>
+      {% for key, (name, _) in STATUS_FILTERS.items() %}
+        <a href="{{ qs({'status': key, 'page': 1}) }}" class="{{ 'active' if p.status == key }}">{{ name }} <span class="muted">{{ counts[key] }}</span></a>
+      {% endfor %}
+    </div>
+    <div class="filtergroup">
+      <div class="eyebrow">Show</div>
+      <a href="{{ qs({'inlist': 0}) }}" class="{{ 'active' if not p.inlist }}">Everything</a>
+      <a href="{{ qs({'inlist': 1}) }}" class="{{ 'active' if p.inlist }}">In a reading list</a>
+    </div>
+    {% if publishers %}
+    <div class="filtergroup">
+      <div class="eyebrow">Publisher</div>
+      <a href="{{ qs({'publisher': ''}) }}" class="{{ 'active' if not p.publisher }}">Any</a>
+      {% for pub in publishers %}
+        <a href="{{ qs({'publisher': pub.publisher}) }}" class="{{ 'active' if p.publisher == pub.publisher }}">{{ pub.publisher }} <span class="muted">{{ pub.n }}</span></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="grow" style="display: flex; flex-direction: column; gap: 16px">
+    <div class="add" style="justify-content: space-between">
+      <h1>Collection <span class="muted" style="font-size: 18px; font-weight: 600">{{ totals.books }} issues · {{ totals.series }} series · {{ totals.read }} read</span></h1>
+    </div>
+    <form method="get" class="add">
+      <input type="search" name="q" value="{{ p.q }}" placeholder="Search series or publisher" aria-label="Search series" style="flex: 1; min-width: 200px">
+      {% for k in ('status', 'inlist', 'publisher', 'view') if p[k] %}<input type="hidden" name="{{ k }}" value="{{ p[k] }}">{% endfor %}
+      <label class="small muted">Sort
+        <select name="sort" onchange="this.form.submit()" class="select">
+          {% for key, (name, _) in SORTS.items() %}<option value="{{ key }}" {{ 'selected' if p.sort == key }}>{{ name }}</option>{% endfor %}
+        </select></label>
+      <div class="seg" role="group" aria-label="View">
+        <a href="{{ qs({'view': 'rows'}) }}" class="{{ 'active' if p.view != 'covers' }}">Series</a>
+        <a href="{{ qs({'view': 'covers'}) }}" class="{{ 'active' if p.view == 'covers' }}">Covers</a>
+      </div>
+    </form>
+
+    {% if not items %}
+      <div class="card empty"><p class="muted">{% if totals.series %}Nothing matches.{% else %}Your collection fills in after the next sync.{% endif %}</p></div>
+    {% elif p.view == 'covers' %}
+      <div class="covers wide">
+        {% for it in items %}
+        <a href="/series/{{ it.s.id }}">
+          <img src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">
+          <span><b>{{ it.s.title }}</b>{% if it.s.year %} ({{ it.s.year }}){% endif %}</span>
+          <span class="small muted">{{ it.s.read_count }}/{{ it.s.books_count }} read</span>
+        </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      {% for it in items %}
+      <a class="card seriesrow" href="/series/{{ it.s.id }}">
+        <img class="cover sm" src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+          <div><b class="display" style="font-size: 17px">{{ it.s.title }}</b>
+            <span class="muted small">{% if it.s.year %}{{ it.s.year }} · {% endif %}{% if it.s.publisher %}{{ it.s.publisher }} · {% endif %}{{ it.s.books_count }} issue{{ 's' if it.s.books_count != 1 }}</span></div>
+          <div class="strip" aria-hidden="true">{% for c in it.cells %}<i class="{{ c.cls }}" title="#{{ c.n }}"></i>{% endfor %}{% if it.more %}<span class="small muted">+{{ it.more }}</span>{% endif %}</div>
+          <div class="small muted">{{ it.s.read_count }} read{% if it.s.in_progress_count %} · {{ it.s.in_progress_count }} in progress{% endif %}{% if it.lists %} · in {{ it.lists }} reading list{{ 's' if it.lists != 1 }}{% endif %}</div>
+        </div>
+        <div style="text-align: right; flex: none"><div class="display" style="font-size: 22px; font-weight: 800">{{ it.pct }}%</div><div class="small muted">read</div></div>
+      </a>
+      {% endfor %}
+    {% endif %}
+
+    {% if pages > 1 %}
+    <nav class="add" aria-label="Pages" style="justify-content: center">
+      {% if page > 1 %}<a class="btn small" href="{{ qs({'page': page - 1}) }}">← Previous</a>{% endif %}
+      <span class="small muted">Page {{ page }} of {{ pages }}</span>
+      {% if page < pages %}<a class="btn small" href="{{ qs({'page': page + 1}) }}">Next →</a>{% endif %}
+    </nav>
+    {% endif %}
+    <div class="legend"><span><i class="sw read"></i>Read</span><span><i class="sw reading"></i>In progress</span><span><i class="sw"></i>Not read</span></div>
+  </div>
+</div>
+{% endblock %}

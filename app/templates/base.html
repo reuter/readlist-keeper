@@ -6,7 +6,7 @@
 <title>{% block title %}Readlist Keeper{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 {% set nav = nav|default('') %}
@@ -14,6 +14,7 @@
   <a class="brand" href="/">Readlist <span>Keeper</span></a>
   <nav class="nav" aria-label="Main">
     <a href="/" class="{{ 'active' if nav == 'home' }}">Home</a>
+    <a href="/collection" class="{{ 'active' if nav == 'collection' }}">Collection</a>
     <a href="/lists" class="{{ 'active' if nav == 'lists' }}">Reading lists</a>
     <a href="/log" class="{{ 'active' if nav == 'log' }}">Activity</a>
   </nav>
@@ -29,6 +30,14 @@
 {% if kv('last_error') %}<div class="banner">Last sync failed: {{ kv('last_error') }}</div>{% endif %}
 <main>{% block content %}{% endblock %}</main>
 <script>
+// covers Komga can't supply fall back to a plain box instead of a broken-image icon
+document.addEventListener('error', function (e) {
+  var t = e.target;
+  if (t.tagName === 'IMG' && !t.dataset.fallback) {
+    t.dataset.fallback = '1';
+    t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  }
+}, true);
 document.getElementById('theme').addEventListener('click', function () {
   var dark = document.documentElement.classList.toggle('dark');
   document.cookie = 'theme=' + (dark ? 'dark' : 'light') + '; path=/; max-age=31536000; samesite=lax';
