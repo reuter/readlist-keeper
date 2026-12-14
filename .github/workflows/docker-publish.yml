@@ -1,10 +1,11 @@
 name: Build and publish Docker image
 
-# Every push to main publishes :latest. Tagging a release (v1.2.0) also publishes :1.2.0
-# so you can pin or roll back.
+# Every push to main publishes :latest. A push to any other branch publishes an image
+# tagged with the branch name (e.g. :stage-1-new-look) for testing before merging.
+# Tagging a release (v1.2.0) also publishes :1.2.0 so you can pin or roll back.
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -37,6 +38,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch,enable=${{ github.ref_name != github.event.repository.default_branch }}
             type=semver,pattern={{version}}
             type=sha,format=short
 
