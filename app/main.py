@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import cbl, collection, compose, covers, db, ownership, sync
+from . import catalog, cbl, collection, compose, covers, db, ownership, sync
 from .config import settings
 from .komga import Komga
 
@@ -148,7 +148,7 @@ def lists_page(request: Request):
 # ---------------- events inside lists, combined lists (stage 5) ----------------
 
 @app.get("/lists/{list_id}/parts", response_class=HTMLResponse)
-def parts_page(request: Request, list_id: int, child: int | None = None):
+def parts_page(request: Request, list_id: int, child: int | None = None, scan: int = 0):
     with db.conn() as c:
         lst = c.execute("SELECT * FROM lists WHERE id=?", (list_id,)).fetchone()
         if not lst:
@@ -160,8 +160,20 @@ def parts_page(request: Request, list_id: int, child: int | None = None):
         suggested = compose.suggested_before(list_id, child)
         ck = {compose.key(b) for b in compose.base_books(child)}
         shared = sum(1 for b in base if compose.key(b) in ck)
+    found = None
+    if scan:
+        try:
+            found = catalog.find_events(lst, base)
+        except Exception as ex:
+            found = {"error": f"Couldn't check the reading-list collection: {ex}", "events": []}
+        with db.conn() as c:
+            mine = {r["source_url"]: r["id"] for r in c.execute("SELECT id, source_url FROM lists WHERE source_url IS NOT NULL")}
+        in_parts = {p["child_list_id"] for p in compose.parts_of(list_id)}
+        for ev in found.get("events", []):
+            ev["list_id"] = mine.get(ev["url"])
+            ev["added"] = ev["list_id"] in in_parts
     return templates.TemplateResponse(request, "parts.html", {
-        "lst": lst, "parts": compose.parts_of(list_id), "others": others, "child": child,
+        "lst": lst, "parts": compose.parts_of(list_id), "others": others, "child": child, "found": found,
         "base": [(compose.key(b), b) for b in base], "suggested": suggested, "shared": shared})
 
 
@@ -196,6 +208,23 @@ def _ancestors_of(list_id: int) -> set[int]:
                 out.add(d)
                 todo.append(d)
     return out
+
+
+@app.post("/lists/{list_id}/events/add")
+def events_add(list_id: int, url: str = Form(...)):
+    try:
+        with db.conn() as c:
+            row = c.execute("SELECT id FROM lists WHERE source_url=?", (url,)).fetchone()
+        child_id = row["id"] if row else sync.import_list(cbl.fetch(url), url)
+        if child_id != list_id and list_id not in _ancestors_of(child_id) and \
+                child_id not in {p["child_list_id"] for p in compose.parts_of(list_id)}:
+            compose.add_part(list_id, child_id, "event", compose.suggested_before(list_id, child_id))
+            sync.rebuild(list_id)
+            db.log(f"Added event {_list_names().get(child_id)} to list {list_id}")
+            _wake()
+    except Exception as ex:
+        db.log(f"Couldn't add that event: {ex}", "error")
+    return RedirectResponse(f"/lists/{list_id}/parts?scan=1#found", status_code=303)
 
 
 @app.post("/parts/{part_id}/delete")

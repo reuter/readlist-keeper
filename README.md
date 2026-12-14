@@ -48,6 +48,7 @@ Use **Edit** on any reading-list issue, or **Update issues** on a series page fo
 - **Read another issue instead…** (Edit menu): e.g. *Doctor Strange: Season One* in place of *Strange Tales #115*. The replaced issue shows as **Covered**: not downloaded and left out of progress, unless you get or read it anyway.
 
 ### Events and combined lists
+- **Find events in this list**: reading-list files don't link to each other, so this compares your list with the event lists in the CBL-ReadingLists collection, issue by issue. Events already fully in your list can be **labelled** (order unchanged); partly included ones can have **the rest added**. The first check downloads the event lists (about a minute); after that it's cached.
 - **Add an event or another list** (link on a reading list's page): pick one of your lists, or import one by link, and choose where it goes. The app suggests the spot where the event's first tie-in already is. Issues the two lists share are read once, inside the event.
 - **Combine lists** (Reading lists page): read several lists one after another, each issue once.
 - Each list keeps its own original order, so when a list changes upstream, every list built from it updates too. Removing an event puts the list back as it was; skipped issues stay skipped.

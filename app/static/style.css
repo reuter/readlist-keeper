@@ -224,3 +224,16 @@ td .chip + .chip { margin-left: 4px; }
 .outsidecover { display: flex; align-items: center; justify-content: center; font-family: Archivo, sans-serif; font-weight: 800; font-size: 26px; color: var(--pchipfg); background: var(--pchipbg); border: 1px solid var(--line); }
 .outsidecover.big { aspect-ratio: 2 / 3; border-radius: 6px; font-size: 42px; }
 .chip.srcchip { background: var(--dchipbg); color: var(--dchipfg); font-weight: 500; margin-left: 6px; }
+/* tables become stacked cards on phones */
+@media (max-width: 720px) {
+  .t.stack { min-width: 0; }
+  .t.stack thead { display: none; }
+  .t.stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .t.stack tbody tr:last-child { border-bottom: 0; }
+  .t.stack th, .t.stack td { display: block; border: 0; padding: 0; }
+  .t.stack td:first-child:not(:only-child):not(.actions) { font-size: 12px; color: var(--muted); }
+  .t.stack td.actions { grid-column: 2; grid-row: 1 / span 3; align-self: start; }
+  .t.stack tr > * { grid-column: 1; }
+  .t.stack tr > td.actions { grid-column: 2; }
+  .t.stack tr.member th { padding-left: 0; }
+}
