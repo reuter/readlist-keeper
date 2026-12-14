@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set nav = 'collection' %}
+{% block title %}{{ s.title }} · Readlist Keeper{% endblock %}
+{% block content %}
+<a class="small" href="/collection">← Collection</a>
+
+<section class="row" style="align-items: flex-start">
+  <img class="cover" style="width: 150px" src="/thumb/series/{{ s.id }}" alt="">
+  <div class="grow" style="display: flex; flex-direction: column; gap: 10px; flex-basis: 420px">
+    <div class="eyebrow">{% if s.publisher %}{{ s.publisher }} · {% endif %}{% if s.year %}{{ s.year }} · {% endif %}{{ s.books_count }} in Komga{% if s.total_count %} of {{ s.total_count }}{% endif %}</div>
+    <h1 style="font-size: 38px">{{ s.title }}</h1>
+    {% if s.summary %}<p class="summary">{{ s.summary }}</p>{% endif %}
+    <div class="add">
+      <a class="btn primary" href="{{ komga_series_url(s.id) }}" target="_blank" rel="noopener">Open in Komga</a>
+    </div>
+  </div>
+  <div class="side stats" style="margin-top: 0">
+    <div class="stat" style="border-top-color: var(--have)"><b>{{ s.books_count }}</b><span>in Komga</span></div>
+    <div class="stat" style="border-top-color: var(--read)"><b>{{ s.read_count }}</b><span>read</span></div>
+    <div class="stat" style="border-top-color: var(--coming)"><b>{{ coming }}</b><span>on the way</span></div>
+    <div class="stat"><b>{{ missing }}</b><span>missing from your lists</span></div>
+  </div>
+</section>
+
+<div class="row" style="align-items: flex-start">
+  <section class="grow">
+    <div class="section-head">
+      <h2>Issues</h2>
+      <div class="legend" style="margin: 0"><span><i class="sw read"></i>Read</span><span><i class="sw reading"></i>In progress</span><span><i class="sw unread"></i>Not read</span><span><i class="sw coming"></i>On the way</span><span><i class="sw missing"></i>Missing</span></div>
+    </div>
+    <div class="tiles">
+      {% for t in tiles %}
+        {% if t.book_id %}
+          <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}">#{{ t.n }}<span>{{ t.label }}</span></a>
+        {% else %}
+          <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}</span></a>
+        {% endif %}
+      {% else %}
+        <p class="muted">No issues yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <aside class="side" style="display: flex; flex-direction: column; gap: 16px">
+    <section class="card">
+      <h3>Your copies</h3>
+      <div class="todo"><i style="background: var(--read)"></i><div><b>{{ s.books_count }} digital issue{{ 's' if s.books_count != 1 }}</b><br><span class="small muted">In Komga{% if s.cv_volume_id %} · <a href="https://comicvine.gamespot.com/volume/4050-{{ s.cv_volume_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}</span></div></div>
+    </section>
+    <section class="card">
+      <h3>In your reading lists</h3>
+      {% for l in lists %}
+        <div class="todo"><i style="background: var(--have)"></i><div><a href="/lists/{{ l.id }}"><b>{{ l.name }}</b></a><br><span class="small muted">Uses {{ l.total }} issue{{ 's' if l.total != 1 }} · {{ l.owned }} here · {{ l.read }} read</span></div></div>
+      {% else %}
+        <p class="small muted" style="margin: 10px 0 0">Not part of any reading list.</p>
+      {% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import cbl, db, sync
+from . import cbl, collection, db, sync
 from .config import settings
 from .komga import Komga
 
@@ -59,10 +59,14 @@ def komga_book_url(book_id: str) -> str:
     return f"{settings.komga_link_base}/book/{book_id}"
 
 
+def komga_series_url(series_id: str) -> str:
+    return f"{settings.komga_link_base}/series/{series_id}"
+
+
 def komga_readlist_url(rl_id: str) -> str:
     # Komga's web app uses the singular /readlist/<id>
     return f"{settings.komga_link_base}/readlist/{rl_id}"
-templates.env.globals.update(komga_book_url=komga_book_url, komga_readlist_url=komga_readlist_url, settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
+templates.env.globals.update(komga_book_url=komga_book_url, komga_series_url=komga_series_url, komga_readlist_url=komga_readlist_url, settings=settings, STATUS_LABEL=STATUS_LABEL, label=label,
                              kv=db.kv_get, FILTERS=FILTERS)
 
 
@@ -147,8 +151,12 @@ def list_page(request: Request, list_id: int, f: str = "all"):
     want = FILTERS.get(f)
     shown = [e for e in ents if want is None or e["status"] in want]
     fcounts = {k: sum(1 for e in ents if v is None or e["status"] in v) for k, v in FILTERS.items()}
+    with db.conn() as c:
+        series_of = {r["id"]: r["series_id"] for r in c.execute(
+            "SELECT b.id, b.series_id FROM books b JOIN entries e ON e.komga_book_id = b.id WHERE e.list_id = ?",
+            (list_id,))}
     return templates.TemplateResponse(request, "list.html", {
-        "lst": lst, "entries": shown, "f": f, "fcounts": fcounts, "s": sync.list_summary(list_id)})
+        "lst": lst, "entries": shown, "f": f, "fcounts": fcounts, "series_of": series_of, "s": sync.list_summary(list_id)})
 
 
 @app.post("/lists/{list_id}/settings")
@@ -231,6 +239,34 @@ def toggle_skip(entry_id: int, back: str = Form("")):
                   (new, "skipped" if new else "new", entry_id))
     _wake()
     return RedirectResponse(back or f"/lists/{e['list_id']}#e{entry_id}", status_code=303)
+
+
+@app.get("/collection", response_class=HTMLResponse)
+def collection_page(request: Request, q: str = "", status: str = "all", inlist: int = 0,
+                    publisher: str = "", sort: str = "name", view: str = "rows", page: int = 1):
+    data = collection.collection(q, status, bool(inlist), publisher, sort, max(1, page))
+    params = {"q": q, "status": status, "inlist": inlist, "publisher": publisher, "sort": sort, "view": view}
+    return templates.TemplateResponse(request, "collection.html", {
+        **data, "p": params, "STATUS_FILTERS": collection.STATUS_FILTERS, "SORTS": collection.SORTS})
+
+
+@app.get("/series/{series_id}", response_class=HTMLResponse)
+def series_page(request: Request, series_id: str):
+    data = collection.series_detail(series_id)
+    if not data:
+        raise HTTPException(404, "That series isn't in the collection yet. Try Sync now.")
+    return templates.TemplateResponse(request, "series.html", data)
+
+
+@app.get("/thumb/series/{series_id}")
+def series_thumb(series_id: str):
+    try:
+        t = Komga().series_thumbnail(series_id)
+    except Exception:
+        t = None
+    if not t:
+        raise HTTPException(404)
+    return Response(t[0], media_type=t[1], headers={"Cache-Control": "max-age=86400"})
 
 
 @app.get("/thumb/{book_id}")

@@ -15,7 +15,7 @@
     {% if cont %}
       {% set lst, s, e = cont %}
       <div class="hero">
-        <img class="cover" src="/thumb/{{ e.komga_book_id }}" alt="" onerror="this.style.visibility='hidden'">
+        <img class="cover" src="/thumb/{{ e.komga_book_id }}" alt="">
         <div>
           <div class="eyebrow">{{ 'Continue reading' if e.status == 'reading' else 'Read next' }} · {{ lst.name }}</div>
           <h1>{{ label(e) }}</h1>
@@ -37,7 +37,7 @@
   </section>
 
   <section class="card side">
-    <h2>Your library</h2>
+    <div class="section-head" style="margin-bottom: 0"><h2>Your library</h2><a class="small" href="/collection">Browse →</a></div>
     <div class="stats">
       <div class="stat" style="border-top-color: var(--read)"><b>{{ kv('komga_books', '–') }}</b><span>books in Komga</span></div>
       <div class="stat" style="border-top-color: var(--rchipfg)"><b>{{ kv('komga_read', '–') }}</b><span>read</span></div>
@@ -71,7 +71,7 @@
     <div class="covers">
       {% for b in recent %}
       <a href="{{ komga_book_url(b.id) }}" target="_blank" rel="noopener">
-        <img src="/thumb/{{ b.id }}" alt="" loading="lazy" onerror="this.removeAttribute('src')">
+        <img src="/thumb/{{ b.id }}" alt="" loading="lazy">
         <span>{{ b.series }}{% if b.number %} #{{ b.number }}{% endif %}</span>
       </a>
       {% endfor %}

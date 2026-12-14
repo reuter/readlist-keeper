@@ -62,6 +62,25 @@ class Komga:
         _check(r)
         return r.json()
 
+    def all_series(self) -> list[dict]:
+        body = {}
+        if settings.KOMGA_LIBRARY_ID:
+            body = {"condition": {"libraryId": {"operator": "is", "value": settings.KOMGA_LIBRARY_ID}}}
+        r = self.c.post("/api/v1/series/list", params={"unpaged": "true"}, json=body)
+        if r.status_code in (404, 405):  # older Komga
+            params = {"unpaged": "true"}
+            if settings.KOMGA_LIBRARY_ID:
+                params["library_id"] = settings.KOMGA_LIBRARY_ID
+            r = self.c.get("/api/v1/series", params=params)
+        _check(r)
+        return r.json().get("content", [])
+
+    def series_thumbnail(self, series_id: str) -> tuple[bytes, str] | None:
+        r = self.c.get(f"/api/v1/series/{series_id}/thumbnail")
+        if r.status_code != 200:
+            return None
+        return r.content, r.headers.get("content-type", "image/jpeg")
+
     def thumbnail(self, book_id: str) -> tuple[bytes, str] | None:
         r = self.c.get(f"/api/v1/books/{book_id}/thumbnail")
         if r.status_code != 200:
@@ -162,6 +181,17 @@ def cv_from_file(path: str) -> str | None:
         return m.group(1)
     m = CV_ISSUE_IN_NOTES.search(root.findtext("Notes") or "")
     return m.group(1) if m else None
+
+
+CV_VOLUME_IN_URL = re.compile(r"4050-(\d+)")
+
+
+def cv_volume_from_links(series: dict) -> str | None:
+    for link in (series.get("metadata") or {}).get("links") or []:
+        m = CV_VOLUME_IN_URL.search(link.get("url") or "")
+        if m and "comicvine" in (link.get("url") or ""):
+            return m.group(1)
+    return None
 
 
 def book_series_year(book: dict) -> str | None:

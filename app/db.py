@@ -48,6 +48,16 @@ CREATE TABLE IF NOT EXISTS book_cache (
     book_id TEXT PRIMARY KEY, file_key TEXT, cv_issue_id TEXT
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS series (
+    id TEXT PRIMARY KEY, title TEXT, title_sort TEXT, publisher TEXT, year TEXT, summary TEXT,
+    books_count INTEGER, read_count INTEGER, unread_count INTEGER, in_progress_count INTEGER,
+    total_count INTEGER, cv_volume_id TEXT, created TEXT, last_read TEXT
+);
+CREATE TABLE IF NOT EXISTS books (
+    id TEXT PRIMARY KEY, series_id TEXT, number TEXT, number_sort REAL, title TEXT,
+    read INTEGER, page INTEGER, pages INTEGER, progress_at TEXT, created TEXT, cv_issue_id TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_books_series ON books(series_id, number_sort);
 CREATE TABLE IF NOT EXISTS log (
     id INTEGER PRIMARY KEY, at TEXT, level TEXT, msg TEXT
 );
