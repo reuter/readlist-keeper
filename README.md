@@ -53,6 +53,14 @@ Use **Edit** on any reading-list issue, or **Update issues** on a series page fo
 - **Combine lists** (Reading lists page): read several lists one after another, each issue once.
 - Each list keeps its own original order, so when a list changes upstream, every list built from it updates too. Removing an event puts the list back as it was; skipped issues stay skipped.
 
+### Notes from Comic Book Reading Orders
+Lists made from comicbookreadingorders.com ("WEB-CBRO") keep the order but drop the site's notes. On a list, **Get notes from Comic Book Reading Orders** reads that one page, when you press the button, and adds:
+- notes and tags (one-shot, alternate universe…) under matching issues,
+- reading tips at the top of the list,
+- substitute suggestions ("Season One can be read instead of Strange Tales #115") to accept with one click.
+
+Nothing is fetched on a schedule, and the site's `/api/` is never used.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 

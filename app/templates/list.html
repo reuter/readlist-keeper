@@ -36,9 +36,24 @@ if (location.hash) { var t = document.querySelector(location.hash); if (t && t.d
         Keep the Komga read list in order</label>
     </form>
     {% if lst.komga_readlist_id %}<a class="small" href="{{ komga_readlist_url(lst.komga_readlist_id) }}" target="_blank" rel="noopener">Open the read list in Komga ↗</a><br>{% endif %}
+    <a class="small" href="/lists/{{ lst.id }}/notes">{{ 'Reading-order notes ✓' if cbro.fetched else 'Get notes from Comic Book Reading Orders' }} →</a><br>
     <a class="small" href="/lists/{{ lst.id }}/parts">{% if (lst.kind or 'cbl') == 'combined' %}Lists in this combined list ({{ parts|length }}) →{% elif parts %}Events and lists added ({{ parts|length }}) →{% else %}Add an event or another list →{% endif %}</a>
   </div>
 </div>
+
+{% if cbro.tips or cbro.suggestions %}
+<section class="card notescard">
+  {% for t in cbro.tips %}<p class="tip"><b>Reading tip:</b> {{ t }}</p>{% endfor %}
+  {% for g in cbro.suggestions %}
+    <form method="post" action="/lists/{{ lst.id }}/suggestions" class="suggest">
+      <input type="hidden" name="replaces_key" value="{{ g.replaces_key }}">
+      <span><b>{{ g.by_label }}</b> can be read instead of <b>{{ g.replaces_label }}</b><br><span class="small muted">"{{ g.note }}"</span></span>
+      <span class="add"><button class="btn small primary" name="action" value="apply">Read it instead</button>
+        <button class="btn small ghost" name="action" value="dismiss">Keep both</button></span>
+    </form>
+  {% endfor %}
+</section>
+{% endif %}
 
 {% if s.next_readable %}
 <section class="card" style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap">
@@ -97,6 +112,8 @@ if (location.hash) { var t = document.querySelector(location.hash); if (t && t.d
     <th scope="row">
       {% if e.komga_book_id %}<a href="{{ komga_book_url(e.komga_book_id) }}" target="_blank" rel="noopener">{{ label(e) }}</a>{% else %}{{ label(e) }}{% endif %}
       {% if e.source_list and e.source_list != lst.id %}<span class="chip srcchip">{{ 'From' if (lst.kind or 'cbl') == 'combined' else 'Event' }}: {{ list_names.get(e.source_list, 'another list') }}</span>{% endif %}
+      {% set nt = notes.get(issue_key(e)) %}
+      {% if nt %}{% for tg in nt.tags %}<span class="chip tagchip">{{ tg }}</span>{% endfor %}{% if nt.note %}<div class="rownote">{{ nt.note }}</div>{% endif %}{% endif %}
       <div class="sub">{{ e.year }}{% if series_of.get(e.komga_book_id) %} · <a href="/series/{{ series_of[e.komga_book_id] }}">Series</a>{% elif e.cv_series_id and e.status in ('other', 'borrowed', 'read', 'covered') %} · <a href="/series/cv:{{ e.cv_series_id }}">Series</a>{% endif %}{% if e.matched_by %} · matched by {{ {'cv':'ComicVine ID','file':'file tags','name':'name + year','name?':'name only (check)','manual':'you'}.get(e.matched_by, e.matched_by) }}{% endif %}
         {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %} · <a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}
         {% if e.cv_series_id and settings.MYLAR_API_KEY %} · <a href="{{ settings.mylar_link_base }}/comicDetails?ComicID={{ e.cv_series_id }}" target="_blank" rel="noopener">Mylar</a>{% endif %}</div>
@@ -118,6 +135,8 @@ if (location.hash) { var t = document.querySelector(location.hash); if (t && t.d
     <th scope="row">
       {% if e.komga_book_id %}<a href="{{ komga_book_url(e.komga_book_id) }}" target="_blank" rel="noopener">{{ label(e) }}</a>{% else %}{{ label(e) }}{% endif %}
       {% if e.source_list and e.source_list != lst.id %}<span class="chip srcchip">{{ 'From' if (lst.kind or 'cbl') == 'combined' else 'Event' }}: {{ list_names.get(e.source_list, 'another list') }}</span>{% endif %}
+      {% set nt = notes.get(issue_key(e)) %}
+      {% if nt %}{% for tg in nt.tags %}<span class="chip tagchip">{{ tg }}</span>{% endfor %}{% if nt.note %}<div class="rownote">{{ nt.note }}</div>{% endif %}{% endif %}
       <div class="sub">{{ e.year }}{% if series_of.get(e.komga_book_id) %} · <a href="/series/{{ series_of[e.komga_book_id] }}">Series</a>{% elif e.cv_series_id and e.status in ('other', 'borrowed', 'read', 'covered') %} · <a href="/series/cv:{{ e.cv_series_id }}">Series</a>{% endif %}{% if e.matched_by %} · matched by {{ {'cv':'ComicVine ID','file':'file tags','name':'name + year','name?':'name only (check)','manual':'you'}.get(e.matched_by, e.matched_by) }}{% endif %}
         {% if e.cv_issue_id and not e.cv_issue_id.startswith('pos:') %} · <a href="https://comicvine.gamespot.com/issue/4000-{{ e.cv_issue_id }}/" target="_blank" rel="noopener">ComicVine</a>{% endif %}
         {% if e.cv_series_id and settings.MYLAR_API_KEY %} · <a href="{{ settings.mylar_link_base }}/comicDetails?ComicID={{ e.cv_series_id }}" target="_blank" rel="noopener">Mylar</a>{% endif %}</div>

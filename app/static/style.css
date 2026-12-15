@@ -237,3 +237,11 @@ td .chip + .chip { margin-left: 4px; }
   .t.stack tr > td.actions { grid-column: 2; }
   .t.stack tr.member th { padding-left: 0; }
 }
+
+/* reading-order notes (stage 6) */
+.rownote { font-size: 13px; font-style: italic; color: var(--text2); margin: 3px 0 1px; font-weight: 400; }
+.chip.tagchip { background: var(--chip); color: var(--text2); font-weight: 500; margin-left: 6px; }
+.notescard { display: flex; flex-direction: column; gap: 10px; }
+.notescard .tip { margin: 0; }
+.suggest { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
+.notescard .tip + .suggest:first-of-type, .notescard > .suggest:first-child { border-top: 0; padding-top: 0; }
