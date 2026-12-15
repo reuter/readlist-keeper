@@ -11,7 +11,7 @@ from .config import settings
 from .komga import (Komga, book_series_year, cv_from_file, cv_from_links, cv_volume_from_links, local_path,
                     norm_number, norm_series)
 from .mylar import HAVE, Mylar
-from . import covers, ownership
+from . import compose, covers, ownership
 
 sync_lock = threading.Lock()
 wake = threading.Event()
@@ -42,10 +42,26 @@ def store_entries(list_id: int, parsed: dict):
         for pos, b in enumerate(parsed["books"], start=1):
             c.execute(
                 """INSERT INTO entries(list_id, position, series, volume, number, year,
-                   cv_series_id, cv_issue_id, skip, status)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                   cv_series_id, cv_issue_id, skip, status, source_list)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (list_id, pos, b["series"], b["volume"], b["number"], b["year"],
-                 b["cv_series_id"], b["cv_issue_id"], old.get(_entry_key(b), 0), "new"))
+                 b["cv_series_id"], b["cv_issue_id"], old.get(_entry_key(b), 0), "new", b.get("source_list")))
+
+
+def rebuild(list_id: int, _seen=None):
+    """Recompose a list from its own order plus inserted/combined lists, then anything built on it."""
+    _seen = _seen or set()
+    if list_id in _seen:   # guard against loops (A inside B inside A)
+        return
+    _seen.add(list_id)
+    store_entries(list_id, {"books": compose.compose(list_id)})
+    for dep in compose.dependents(list_id):
+        rebuild(dep, _seen)
+
+
+def set_list_books(list_id: int, books: list[dict]):
+    compose.set_base(list_id, books)
+    rebuild(list_id)
 
 
 def import_list(data: bytes, source_url: str | None) -> int:
@@ -66,7 +82,7 @@ def import_list(data: bytes, source_url: str | None) -> int:
                 "INSERT INTO lists(name, source_url, cbl_hash, last_fetched, created) VALUES (?,?,?,?,?)",
                 (parsed["name"], source_url, h, db.now(), db.now()))
             list_id = cur.lastrowid
-    store_entries(list_id, parsed)
+    set_list_books(list_id, parsed["books"])
     missing_ids = sum(1 for b in parsed["books"] if not b["cv_issue_id"])
     db.log(f"Imported '{parsed['name']}' ({len(parsed['books'])} issues"
            + (f", {missing_ids} without ComicVine IDs" if missing_ids else "") + ")")
@@ -90,7 +106,7 @@ def refresh_lists(force: bool = False):
                 c.execute("UPDATE lists SET last_fetched=? WHERE id=?", (db.now(), r["id"]))
             continue
         parsed = cbl.parse(data)
-        store_entries(r["id"], parsed)
+        set_list_books(r["id"], parsed["books"])
         with db.conn() as c:
             c.execute("UPDATE lists SET cbl_hash=?, last_fetched=?, name=? WHERE id=?",
                       (h, db.now(), parsed["name"], r["id"]))

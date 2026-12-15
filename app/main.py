@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import cbl, collection, covers, db, ownership, sync
+from . import catalog, cbl, collection, compose, covers, db, ownership, sync
 from .config import settings
 from .komga import Komga
 
@@ -130,12 +130,130 @@ def home(request: Request):
     })
 
 
+def _list_names() -> dict[int, str]:
+    with db.conn() as c:
+        return {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM lists")}
+
+
 @app.get("/lists", response_class=HTMLResponse)
 def lists_page(request: Request):
     with db.conn() as c:
         lists = c.execute("SELECT * FROM lists ORDER BY name").fetchall()
+        n_parts = {r[0]: r[1] for r in c.execute("SELECT list_id, COUNT(*) FROM list_parts GROUP BY list_id")}
+        used_in = {r[0]: r[1] for r in c.execute("SELECT child_list_id, COUNT(DISTINCT list_id) FROM list_parts GROUP BY child_list_id")}
     cards = [(l, sync.list_summary(l["id"])) for l in lists]
-    return templates.TemplateResponse(request, "lists.html", {"cards": cards})
+    return templates.TemplateResponse(request, "lists.html", {"cards": cards, "n_parts": n_parts, "used_in": used_in})
+
+
+# ---------------- events inside lists, combined lists (stage 5) ----------------
+
+@app.get("/lists/{list_id}/parts", response_class=HTMLResponse)
+def parts_page(request: Request, list_id: int, child: int | None = None, scan: int = 0):
+    with db.conn() as c:
+        lst = c.execute("SELECT * FROM lists WHERE id=?", (list_id,)).fetchone()
+        if not lst:
+            raise HTTPException(404)
+        others = c.execute("SELECT * FROM lists WHERE id != ? ORDER BY name", (list_id,)).fetchall()
+    base = compose.base_books(list_id) if (lst["kind"] or "cbl") != "combined" else []
+    suggested, shared = None, 0
+    if child:
+        suggested = compose.suggested_before(list_id, child)
+        ck = {compose.key(b) for b in compose.base_books(child)}
+        shared = sum(1 for b in base if compose.key(b) in ck)
+    found = None
+    if scan:
+        try:
+            found = catalog.find_events(lst, base)
+        except Exception as ex:
+            found = {"error": f"Couldn't check the reading-list collection: {ex}", "events": []}
+        with db.conn() as c:
+            mine = {r["source_url"]: r["id"] for r in c.execute("SELECT id, source_url FROM lists WHERE source_url IS NOT NULL")}
+        in_parts = {p["child_list_id"] for p in compose.parts_of(list_id)}
+        for ev in found.get("events", []):
+            ev["list_id"] = mine.get(ev["url"])
+            ev["added"] = ev["list_id"] in in_parts
+    return templates.TemplateResponse(request, "parts.html", {
+        "lst": lst, "parts": compose.parts_of(list_id), "others": others, "child": child, "found": found,
+        "base": [(compose.key(b), b) for b in base], "suggested": suggested, "shared": shared})
+
+
+@app.post("/lists/{list_id}/parts")
+def parts_add(list_id: int, child: str = Form(""), url: str = Form(""), before_key: str = Form("")):
+    with db.conn() as c:
+        lst = c.execute("SELECT * FROM lists WHERE id=?", (list_id,)).fetchone()
+    try:
+        if url.strip():
+            child_id = sync.import_list(cbl.fetch(url), url.strip())
+            return RedirectResponse(f"/lists/{list_id}/parts?child={child_id}", status_code=303)
+        child_id = int(child)
+    except Exception as ex:
+        db.log(f"Couldn't add that list: {ex}", "error")
+        return RedirectResponse(f"/lists/{list_id}/parts", status_code=303)
+    if child_id == list_id or list_id in _ancestors_of(child_id):
+        return RedirectResponse(f"/lists/{list_id}/parts", status_code=303)
+    mode = "append" if (lst["kind"] or "cbl") == "combined" else "event"
+    compose.add_part(list_id, child_id, mode, before_key or None)
+    sync.rebuild(list_id)
+    db.log(f"Added {_list_names().get(child_id)} to {lst['name']}")
+    _wake()
+    return RedirectResponse(f"/lists/{list_id}", status_code=303)
+
+
+def _ancestors_of(list_id: int) -> set[int]:
+    """Lists that (directly or not) include list_id, so we never create a loop."""
+    out, todo = set(), [list_id]
+    while todo:
+        for d in compose.dependents(todo.pop()):
+            if d not in out:
+                out.add(d)
+                todo.append(d)
+    return out
+
+
+@app.post("/lists/{list_id}/events/add")
+def events_add(list_id: int, url: str = Form(...)):
+    try:
+        with db.conn() as c:
+            row = c.execute("SELECT id FROM lists WHERE source_url=?", (url,)).fetchone()
+        child_id = row["id"] if row else sync.import_list(cbl.fetch(url), url)
+        if child_id != list_id and list_id not in _ancestors_of(child_id) and \
+                child_id not in {p["child_list_id"] for p in compose.parts_of(list_id)}:
+            compose.add_part(list_id, child_id, "event", compose.suggested_before(list_id, child_id))
+            sync.rebuild(list_id)
+            db.log(f"Added event {_list_names().get(child_id)} to list {list_id}")
+            _wake()
+    except Exception as ex:
+        db.log(f"Couldn't add that event: {ex}", "error")
+    return RedirectResponse(f"/lists/{list_id}/parts?scan=1#found", status_code=303)
+
+
+@app.post("/parts/{part_id}/delete")
+def parts_delete(part_id: int):
+    list_id = compose.remove_part(part_id)
+    if list_id:
+        sync.rebuild(list_id)
+        db.log("Removed a list from a combined/event list")
+        _wake()
+    return RedirectResponse(f"/lists/{list_id}" if list_id else "/lists", status_code=303)
+
+
+@app.post("/lists/combined")
+async def lists_combine(request: Request):
+    form = await request.form()
+    name = (form.get("name") or "").strip()
+    ids = [int(x) for x in form.getlist("lists") if str(x).isdigit()]
+    if not name or len(ids) < 2:
+        return RedirectResponse("/lists?err=Give the combined list a name and pick at least two lists", status_code=303)
+    with db.conn() as c:
+        cur = c.execute("INSERT INTO lists(name, kind, base_books, created) VALUES (?, 'combined', '[]', ?)",
+                        (name, db.now()))
+        new_id = cur.lastrowid
+    for i in ids:
+        compose.add_part(new_id, i, "append", None)
+    sync.rebuild(new_id)
+    db.log(f"Created combined list {name} from {len(ids)} lists")
+    _wake()
+    return RedirectResponse(f"/lists/{new_id}", status_code=303)
 
 
 @app.post("/lists")
@@ -191,6 +309,7 @@ def list_page(request: Request, list_id: int, f: str = "all"):
         "lst": lst, "display": display, "entries": shown, "f": f, "fcounts": fcounts, "series_of": series_of,
         "copies": ownership.copies_by_issue([issue_key(e) for e in shown]), "s": sync.list_summary(list_id),
         "covered_map": covers.covered_by(), "subs_by": subs_by, "coll_map": colls,
+        "list_names": _list_names(), "parts": compose.parts_of(list_id),
         "labels": {issue_key(e): label(e) for e in ents}})
 
 
@@ -207,8 +326,12 @@ def list_settings(list_id: int, auto_fetch: str = Form(""), sync_readlist: str =
 
 @app.post("/lists/{list_id}/delete")
 def delete_list(list_id: int):
+    deps = compose.dependents(list_id)
     with db.conn() as c:
+        c.execute("DELETE FROM list_parts WHERE list_id=? OR child_list_id=?", (list_id, list_id))
         c.execute("DELETE FROM lists WHERE id=?", (list_id,))
+    for d in deps:
+        sync.rebuild(d)
     db.log(f"Removed list {list_id} (its Komga read list and your files are untouched)")
     return RedirectResponse("/lists", status_code=303)
 
