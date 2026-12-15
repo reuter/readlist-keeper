@@ -1,3 +1,4 @@
+from urllib.parse import urlencode
 import json
 import threading
 from pathlib import Path
@@ -7,7 +8,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import catalog, cbl, cbro, collection, compose, covers, db, ownership, sync
+from . import isbn as isbn_lib
+from . import barcode, catalog, cbl, cbro, collection, comicvine, compose, covers, db, library, ownership, sync
 from .config import settings
 from .komga import Komga
 
@@ -143,6 +145,221 @@ def lists_page(request: Request):
         used_in = {r[0]: r[1] for r in c.execute("SELECT child_list_id, COUNT(DISTINCT list_id) FROM list_parts GROUP BY child_list_id")}
     cards = [(l, sync.list_summary(l["id"])) for l in lists]
     return templates.TemplateResponse(request, "lists.html", {"cards": cards, "n_parts": n_parts, "used_in": used_in})
+
+
+# ---------------- adding books: search and barcode scanning (stage 7) ----------------
+
+def _redir(path: str, **query) -> RedirectResponse:
+    """Redirect with a message, quoted so text like "#15" survives."""
+    return RedirectResponse(f"{path}?{urlencode(query)}", status_code=303)
+
+
+@app.get("/add", response_class=HTMLResponse)
+def add_page(request: Request, q: str = "", err: str = ""):
+    local, cv, cv_err = [], None, None
+    if q.strip():
+        local = library.local_search(q)
+        if comicvine.enabled():
+            try:
+                cv = comicvine.search(q)
+            except Exception as ex:
+                cv_err = str(ex)
+    keys = [r["key"] for r in local]
+    have = ownership.copies_by_issue(keys)
+    return templates.TemplateResponse(request, "add.html", {
+        "q": q, "local": local, "cv": cv, "cv_err": cv_err, "cv_on": comicvine.enabled(), "err": err, "have": have})
+
+
+@app.post("/add/scan")
+async def add_scan(photo: UploadFile | None = File(None), code: str = Form("")):
+    codes = []
+    try:
+        if code.strip():
+            codes = [code.strip()]
+        elif photo is not None and photo.filename:
+            codes = barcode.read(await photo.read())
+    except Exception as ex:
+        return _redir("/add", err=f"Couldn't read that photo: {str(ex)[:120]}")
+    if not codes:
+        return _redir("/add", err=f"No barcode found. Try again closer, in good light, with the whole barcode "
+                                "in the frame, or type the numbers under it.")
+    info = barcode.parse(codes[0])
+    if info["kind"] == "isbn":
+        return RedirectResponse(f"/add/trade?isbn={info['isbn']}", status_code=303)
+    if info["kind"] != "upc":
+        return _redir("/add", err=f"That barcode ({info['code']}) isn't a comic or book barcode.")
+    if not info["issue"]:
+        return _redir("/add", err=f"Found the main barcode ({info['code']}) but not the small 5-digit one beside it "
+                                f"that gives the issue number. Try another photo, or type all the digits.")
+    known = library.upc_series(info["base"])
+    if known:
+        sid = f"cv:{known['cv_series_id']}" if known["cv_series_id"] else known["komga_series_id"]
+        return RedirectResponse(f"/add/issue?series={sid}&n={info['issue']}&code={info['code']}", status_code=303)
+    return RedirectResponse(f"/add/which?base={info['base']}&n={info['issue']}&code={info['code']}", status_code=303)
+
+
+@app.get("/add/which", response_class=HTMLResponse)
+def add_which(request: Request, base: str, n: str, code: str = "", q: str = ""):
+    choices = library.known_series(q) if q.strip() else []
+    cv = None
+    if q.strip() and comicvine.enabled():
+        try:
+            cv = comicvine.search(q)["volumes"]
+        except Exception:
+            cv = None
+    return templates.TemplateResponse(request, "add_which.html", {
+        "base": base, "n": n, "code": code, "q": q, "choices": choices, "cv": cv, "cv_on": comicvine.enabled()})
+
+
+@app.post("/add/which")
+def add_which_set(base: str = Form(...), n: str = Form(...), code: str = Form(""), series_id: str = Form(...),
+                  label: str = Form("")):
+    library.remember_upc(base, series_id, label)
+    db.log(f"Learned barcode {base} = {label or series_id}")
+    return RedirectResponse(f"/add/issue?series={series_id}&n={n}&code={code}", status_code=303)
+
+
+@app.get("/add/issue", response_class=HTMLResponse)
+def add_issue_page(request: Request, key: str = "", series: str = "", n: str = "", cv: str = "", code: str = ""):
+    info = None
+    try:
+        if series and n:
+            info = library.issue_in_series(series, n)
+        elif cv and comicvine.enabled():
+            i = comicvine.issue(cv)
+            info = {"key": i["cv_issue_id"], **i, "book_id": None}
+        elif key:
+            info = next((r for r in library.local_search_key(key)), None)
+    except Exception as ex:
+        return _redir("/add", err=f"{str(ex)[:150]}")
+    if not info:
+        where = "this series" if series else "that issue"
+        hint = "" if comicvine.enabled() else " Adding a ComicVine API key lets the app find issues that aren't in your lists or Komga."
+        return _redir("/add", err=f"Couldn't find issue #{n or ''} of {where}.{hint}")
+    cps = ownership.copies_by_issue([info["key"]]).get(info["key"], [])
+    read = info["key"] in ownership.read_elsewhere()
+    with db.conn() as c:
+        if info.get("book_id"):
+            b = c.execute("SELECT read FROM books WHERE id=?", (info["book_id"],)).fetchone()
+            read = read or bool(b and b["read"])
+        in_lists = c.execute("SELECT l.id, l.name FROM entries e JOIN lists l ON l.id=e.list_id WHERE e.cv_issue_id=? "
+                             "GROUP BY l.id", (info["key"],)).fetchall()
+    return templates.TemplateResponse(request, "add_issue.html", {
+        "info": info, "copies": cps, "read": read, "in_lists": in_lists, "code": code,
+        "series_id": series or (f"cv:{info['cv_series_id']}" if info.get("cv_series_id") else "")})
+
+
+@app.post("/add/issue")
+def add_issue(key: str = Form(...), series: str = Form(""), number: str = Form(""), year: str = Form(""),
+              volume: str = Form(""), cv_series_id: str = Form(""), cover: str = Form(""), book_id: str = Form(""),
+              format: str = Form(""), source: str = Form(""), read: str = Form(""), series_page: str = Form("")):
+    info = {"key": key, "series": series, "number": number, "year": year, "volume": volume,
+            "cv_series_id": cv_series_id or None, "cover": cover or None}
+    library.ensure_item(info)
+    did = []
+    if format in ownership.FORMATS:
+        ownership.add_copy(key, format, source)
+        did.append(ownership.FORMATS[format][0].lower())
+    if read == "1":
+        _set_read(book_id or None, key, True)
+        did.append("read")
+    _restatus({key})
+    _wake()
+    label_ = f"{series} #{number}"
+    db.log(f"Added {label_}" + (f": {', '.join(did)}" if did else ""))
+    target = series_page or (f"cv:{cv_series_id}" if cv_series_id else "")
+    msg = f"Added {label_}" + (f" ({', '.join(did)})" if did else "")
+    return _redir(f"/series/{target}", msg=msg) if target else _redir("/add", err=msg)
+
+
+@app.get("/add/series", response_class=HTMLResponse)
+def add_series_page(request: Request, cv: str):
+    if not comicvine.enabled():
+        return _redir("/add", err=f"Picking issues from a whole series needs a ComicVine API key.")
+    try:
+        vol, issues = comicvine.volume(cv), comicvine.volume_issues(cv)
+    except Exception as ex:
+        return _redir("/add", err=f"{str(ex)[:150]}")
+    have = ownership.copies_by_issue([i["cv_issue_id"] for i in issues])
+    return templates.TemplateResponse(request, "add_series.html", {"vol": vol, "issues": issues, "have": have})
+
+
+@app.post("/add/series")
+async def add_series(request: Request):
+    form = await request.form()
+    cv = form.get("cv")
+    fmt, source, read = form.get("format", ""), form.get("source", ""), form.get("read") == "1"
+    picked = set(form.getlist("issue"))
+    issues = [i for i in comicvine.volume_issues(cv) if i["cv_issue_id"] in picked]
+    for i in issues:
+        info = {"key": i["cv_issue_id"], **i}
+        library.ensure_item(info)
+        if fmt in ownership.FORMATS:
+            ownership.add_copy(i["cv_issue_id"], fmt, source)
+        if read:
+            ownership.set_read_elsewhere(i["cv_issue_id"], True)
+    _restatus({i["cv_issue_id"] for i in issues})
+    _wake()
+    db.log(f"Added {len(issues)} issues of {issues[0]['series'] if issues else 'a series'}")
+    return _redir(f"/series/cv:{cv}", msg=f"Added {len(issues)} issues")
+
+
+@app.get("/add/trade", response_class=HTMLResponse)
+def add_trade_page(request: Request, isbn: str):
+    found = None
+    try:
+        found = isbn_lib.lookup(isbn)
+    except Exception:
+        found = None
+    with db.conn() as c:
+        existing = c.execute("SELECT id, title FROM bundles WHERE isbn=?", (isbn,)).fetchone()
+    return templates.TemplateResponse(request, "add_trade.html", {"isbn": isbn, "found": found, "existing": existing,
+                                                                  "ALL_FORMATS": ownership.FORMATS})
+
+
+@app.post("/add/trade")
+def add_trade(isbn_: str = Form("", alias="isbn"), title: str = Form(...), format: str = Form("trade"),
+              source: str = Form(""), cover: str = Form(""), read: str = Form("")):
+    bid = covers.add_collection(title, [], format if format in ownership.FORMATS else None, source)
+    with db.conn() as c:
+        c.execute("UPDATE bundles SET isbn=?, cover_url=?, last_all_read=? WHERE id=?",
+                  (isbn_ or None, cover or None, 1 if read == "1" else None, bid))
+    db.log(f"Added trade {title}")
+    return RedirectResponse(f"/bundles/{bid}?new=1" + ("&read=1" if read == "1" else ""), status_code=303)
+
+
+@app.post("/bundles/{bundle_id}/issues")
+def bundle_add_issues(bundle_id: int, series_id: str = Form(...), from_n: str = Form(""), to_n: str = Form(""),
+                      mark_read: str = Form("")):
+    b = covers.get(bundle_id)
+    lo = collection._num(from_n) if from_n.strip() else float("-inf")
+    hi = collection._num(to_n) if to_n.strip() else float("inf")
+    keys = []
+    if series_id.startswith("cv:") and comicvine.enabled():
+        try:
+            for i in comicvine.volume_issues(series_id[3:]):
+                if lo <= collection._num(i["number"]) <= hi:
+                    info = {"key": i["cv_issue_id"], **i}
+                    library.ensure_item(info)
+                    keys.append(i["cv_issue_id"])
+        except Exception as ex:
+            db.log(f"ComicVine lookup failed: {ex}", "warn")
+    if not keys:
+        data = collection.series_detail(series_id)
+        keys = [t["key"] for t in (data or {}).get("tiles", []) if lo <= t["sort"] <= hi]
+    if not keys:
+        return _redir(f"/bundles/{bundle_id}", err=f"No issues found in that range. Without a ComicVine key, "
+                                f"only issues in your reading lists or Komga can be picked.")
+    with db.conn() as c:
+        c.executemany("INSERT OR IGNORE INTO bundle_items(bundle_id, issue_key) VALUES (?,?)", [(bundle_id, k) for k in keys])
+    covers.set_format(bundle_id, b["format"], b["source"] or "")
+    if mark_read == "1":
+        for k in keys:
+            ownership.set_read_elsewhere(k, True)
+    _restatus(set(keys))
+    _wake()
+    db.log(f"{b['title']}: added {len(keys)} issues")
+    return RedirectResponse(f"/bundles/{bundle_id}", status_code=303)
 
 
 # ---------------- notes from comicbookreadingorders.com (stage 6) ----------------
@@ -649,7 +866,9 @@ def _issue_labels(keys) -> dict[str, dict]:
             e = c.execute("SELECT * FROM entries WHERE cv_issue_id=? ORDER BY list_id, position LIMIT 1", (k,)).fetchone()
             b = c.execute("SELECT b.*, s.title AS st FROM books b LEFT JOIN series s ON s.id=b.series_id "
                           "WHERE b.cv_issue_id=?", (k,)).fetchone()
-            out[k] = {"label": label(e) if e else (f"{b['st']} #{b['number']}" if b else f"ComicVine issue {k}"),
+            it = None if (e or b) else c.execute("SELECT series, number, volume FROM items WHERE issue_key=?", (k,)).fetchone()
+            name = (f"{it['series']}" + (f" ({it['volume']})" if it["volume"] else "") + f" #{it['number']}") if it else f"ComicVine issue {k}"
+            out[k] = {"label": label(e) if e else (f"{b['st']} #{b['number']}" if b else name),
                       "book_id": (b["id"] if b else (e["komga_book_id"] if e else None)), "entry": e}
     return out
 
@@ -718,7 +937,9 @@ def bundle_page(request: Request, bundle_id: int, q: str | None = None):
             err = str(ex)
     return templates.TemplateResponse(request, "bundle.html", {
         "b": b, "items": items, "n_read": sum(i["read"] for i in items), "tpb": tpb,
-        "q": q if q is not None else b["title"], "results": results, "err": err, "ALL_FORMATS": ownership.FORMATS})
+        "q": q if q is not None else b["title"], "results": results, "err": err or request.query_params.get("err"),
+        "ALL_FORMATS": ownership.FORMATS, "series_choices": library.known_series(), "cv_on": comicvine.enabled(),
+        "new": request.query_params.get("new")})
 
 
 @app.post("/bundles/{bundle_id}/read")

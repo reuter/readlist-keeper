@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% set nav = 'add' %}
+{% block title %}Add a book · Readlist Keeper{% endblock %}
+{% block content %}
+<h1>Add a book</h1>
+{% if err %}<div class="card notice warn">{{ err }}</div>{% endif %}
+
+<div class="row" style="align-items: flex-start">
+  <section class="card grow" style="flex-basis: 320px">
+    <h2>Scan a barcode</h2>
+    <p class="small muted">Single issues: the barcode on the cover, with the small 5-digit one beside it. Trades and omnibuses: the ISBN on the back.</p>
+    <form method="post" action="/add/scan" enctype="multipart/form-data" id="scanform">
+      <label class="btn primary scanbtn">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+        <span id="scanlabel">Take a photo of the barcode</span>
+        <input type="file" name="photo" accept="image/*" capture="environment" class="sr" onchange="document.getElementById('scanlabel').textContent='Reading the barcode…'; this.form.submit()">
+      </label>
+    </form>
+    <form method="post" action="/add/scan" class="add" style="margin-top: 12px">
+      <input name="code" inputmode="numeric" placeholder="…or type all the digits" aria-label="Barcode digits" style="flex: 1; min-width: 160px">
+      <button class="btn">Go</button>
+    </form>
+  </section>
+
+  <section class="card grow" style="flex-basis: 420px">
+    <h2>Search</h2>
+    <form method="get" class="add" style="margin-top: 10px">
+      <input type="search" name="q" value="{{ q }}" placeholder="e.g. Doctor Strange 1 or Strange Tales" aria-label="Search" style="flex: 1; min-width: 200px" autofocus>
+      <button class="btn primary">Search</button>
+    </form>
+    {% if not cv_on %}<p class="small muted" style="margin-bottom: 0">Searches your reading lists and Komga. Add a free <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">ComicVine API key</a> (<code>COMICVINE_API_KEY</code>) to search every comic.</p>{% endif %}
+  </section>
+</div>
+
+{% if q %}
+<section>
+  <div class="section-head"><h2>Results for "{{ q }}"</h2></div>
+  {% if local %}
+    <h3 class="muted" style="margin: 6px 0 10px; font-size: 14px">Already in your lists, Komga or collection</h3>
+    <div class="results">
+      {% for r in local %}
+        <a class="card result" href="/add/issue?key={{ r.key|urlencode }}">
+          <span><b>{{ r.series }}{% if r.volume %} ({{ r.volume }}){% endif %} #{{ r.number }}</b><br>
+            <span class="small muted">{{ r.where }}{% if r.year %} · {{ r.year }}{% endif %}</span>
+            {% for c in have.get(r.key, []) %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}</span>
+          <span class="btn small">Add</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% if cv_err %}<p style="color: var(--echipfg)">ComicVine: {{ cv_err }}</p>{% endif %}
+  {% if cv %}
+    {% if cv.volumes %}
+    <h3 class="muted" style="margin: 18px 0 10px; font-size: 14px">Series on ComicVine</h3>
+    <div class="results">
+      {% for v in cv.volumes %}
+        <a class="card result" href="/add/series?cv={{ v.cv_series_id }}">
+          {% if v.cover %}<img class="cover xs" src="{{ v.cover }}" alt="" loading="lazy">{% endif %}
+          <span style="flex: 1"><b>{{ v.series }}</b>{% if v.year %} ({{ v.year }}){% endif %}<br>
+            <span class="small muted">{{ v.publisher }}{% if v.count %} · {{ v.count }} issues{% endif %}</span></span>
+          <span class="btn small">Pick issues</span>
+        </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if cv.issues %}
+    <h3 class="muted" style="margin: 18px 0 10px; font-size: 14px">Issues on ComicVine</h3>
+    <div class="results">
+      {% for i in cv.issues %}
+        <a class="card result" href="/add/issue?cv={{ i.cv_issue_id }}">
+          {% if i.cover %}<img class="cover xs" src="{{ i.cover }}" alt="" loading="lazy">{% endif %}
+          <span style="flex: 1"><b>{{ i.series }} #{{ i.number }}</b>{% if i.name %} <span class="muted">— {{ i.name }}</span>{% endif %}<br>
+            <span class="small muted">{{ i.year }}</span></span>
+          <span class="btn small">Add</span>
+        </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endif %}
+  {% if not local and not (cv and (cv.volumes or cv.issues)) %}<p class="muted">Nothing found.{% if not cv_on %} Without a ComicVine key, only issues in your lists and Komga can be found.{% endif %}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

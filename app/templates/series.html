@@ -63,6 +63,8 @@
       {% for t in tiles %}
         {% if t.book_id %}
           <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %}">#{{ t.n }}<span>{{ t.label }}{% if t.copies %} +{{ t.copies|length }}{% endif %}</span></a>
+        {% elif t.item %}
+          <a class="tile {{ t.cls }}" href="/add/issue?key={{ t.key|urlencode }}" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %} — tap to change">#{{ t.n }}<span>{{ t.label }}{% if t.copies and t.cls == 'read' %} · {{ FORMATS.get(t.copies[0].format, ('', 'Owned'))[1] }}{% endif %}</span></a>
         {% else %}
           <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}{% if t.copies and t.cls == 'read' %} · {{ FORMATS.get(t.copies[0].format, ('', 'Owned'))[1] }}{% endif %}</span></a>
         {% endif %}

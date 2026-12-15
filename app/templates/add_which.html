@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set nav = 'add' %}
+{% block title %}Which series is this?{% endblock %}
+{% block content %}
+<a class="small" href="/add">← Add a book</a>
+<section class="card">
+  <h1 style="font-size: 26px">Which series is issue #{{ n }}?</h1>
+  <p class="muted">This is the first time you've scanned this series' barcode ({{ base }}). Pick the series once and future scans of it will go straight to the issue.</p>
+  <form method="get" class="add">
+    <input type="hidden" name="base" value="{{ base }}"><input type="hidden" name="n" value="{{ n }}"><input type="hidden" name="code" value="{{ code }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="Series name, e.g. Doctor Strange" aria-label="Series name" style="flex: 1; min-width: 200px" autofocus>
+    <button class="btn primary">Find</button>
+  </form>
+</section>
+{% if q %}
+<div class="results">
+  {% for ch in choices %}
+    <form method="post" class="card result">
+      <input type="hidden" name="base" value="{{ base }}"><input type="hidden" name="n" value="{{ n }}"><input type="hidden" name="code" value="{{ code }}">
+      <input type="hidden" name="series_id" value="{{ ch.id }}"><input type="hidden" name="label" value="{{ ch.label }}">
+      <span style="flex: 1"><b>{{ ch.label }}</b><br><span class="small muted">{{ ch.detail }}</span></span>
+      <button class="btn small">This one</button>
+    </form>
+  {% endfor %}
+  {% for v in cv or [] %}
+    <form method="post" class="card result">
+      <input type="hidden" name="base" value="{{ base }}"><input type="hidden" name="n" value="{{ n }}"><input type="hidden" name="code" value="{{ code }}">
+      <input type="hidden" name="series_id" value="cv:{{ v.cv_series_id }}"><input type="hidden" name="label" value="{{ v.series }} ({{ v.year }})">
+      {% if v.cover %}<img class="cover xs" src="{{ v.cover }}" alt="">{% endif %}
+      <span style="flex: 1"><b>{{ v.series }}</b> ({{ v.year }})<br><span class="small muted">ComicVine · {{ v.publisher }}{% if v.count %} · {{ v.count }} issues{% endif %}</span></span>
+      <button class="btn small">This one</button>
+    </form>
+  {% endfor %}
+  {% if not choices and not cv %}<p class="muted">No series found{% if not cv_on %} in your lists or Komga. With a ComicVine API key every series can be found{% endif %}.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

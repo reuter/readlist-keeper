@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set nav = 'add' %}
+{% block title %}Add {{ info.series }} #{{ info.number }}{% endblock %}
+{% block content %}
+<a class="small" href="/add">← Add a book</a>
+<section class="card">
+  <div style="display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap">
+    {% if info.cover %}<img class="cover" style="width: 110px" src="{{ info.cover }}" alt="">{% elif info.book_id %}<img class="cover" style="width: 110px" src="/thumb/{{ info.book_id }}" alt="">{% endif %}
+    <div style="flex: 1; min-width: 220px">
+      <div class="eyebrow">{% if code %}Scanned · {% endif %}{% if info.book_id %}In Komga{% elif in_lists %}In your reading lists{% else %}New to your collection{% endif %}</div>
+      <h1 style="font-size: 28px; margin: 4px 0 6px">{{ info.series }}{% if info.volume %} ({{ info.volume }}){% endif %} #{{ info.number }}</h1>
+      {% if info.name %}<p class="muted" style="margin: 0 0 6px">{{ info.name }}</p>{% endif %}
+      {% for l in in_lists %}<a class="tag" href="/lists/{{ l.id }}">{{ l.name }}</a> {% endfor %}
+      {% for c in copies %}<span class="chip {{ copy_kind(c.format) }}">{{ copy_chip(c) }}</span>{% endfor %}
+      {% if read %}<span class="chip read">Read</span>{% endif %}
+    </div>
+  </div>
+</section>
+<form method="post" action="/add/issue" class="card" style="display: grid; gap: 14px">
+  {% for k in ('key', 'series', 'number', 'year', 'volume', 'cv_series_id', 'cover', 'book_id') %}<input type="hidden" name="{{ k }}" value="{{ info.get(k) or '' }}">{% endfor %}
+  <input type="hidden" name="series_page" value="{{ series_id }}">
+  <fieldset class="formats">
+    <legend class="eyebrow">How do you have it?</legend>
+    {% for key, (name, short, kind) in FORMATS.items() %}
+      <label class="fmt {{ kind }}"><input type="radio" name="format" value="{{ key }}" {{ 'checked' if loop.first and not info.book_id }}><span>{{ name }}</span></label>
+    {% endfor %}
+    <label class="fmt"><input type="radio" name="format" value="" {{ 'checked' if info.book_id }}><span>Don't record a copy{% if info.book_id %} (it's in Komga){% endif %}</span></label>
+  </fieldset>
+  <input name="source" placeholder="Where? e.g. Amazon, LCS, Toronto Public Library (optional)" aria-label="Where">
+  <label class="toggles"><span><input type="checkbox" name="read" value="1" {{ 'checked' if read }}> I've read it</span></label>
+  <div><button class="btn primary">Save</button></div>
+</form>
+{% endblock %}

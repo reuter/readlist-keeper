@@ -16,7 +16,7 @@ document.addEventListener('error', function (e) {
   }
 }, true);
 </script>
-<link rel="stylesheet" href="/static/style.css?v=10">
+<link rel="stylesheet" href="/static/style.css?v=12">
 </head>
 <body>
 {% set nav = nav|default('') %}
@@ -29,6 +29,7 @@ document.addEventListener('error', function (e) {
     <a href="/log" class="{{ 'active' if nav == 'log' }}">Activity</a>
   </nav>
   <span class="spacer"></span>
+  <a class="btn small primary" href="/add" aria-label="Add a book">+ Add</a>
   <span class="syncstate">
     {% if kv('sync_state') == 'running' %}<span class="dot"></span>Syncing…{% else %}Synced {{ kv('last_sync')|when }}{% endif %}
   </span>

@@ -47,6 +47,20 @@
       </div>
     </form>
 
+    {% if trades and page == 1 %}
+    <section>
+      <div class="section-head" style="margin-bottom: 10px"><h2 style="font-size: 18px">Trades & collections <span class="muted small">{{ trades|length }}</span></h2></div>
+      <div class="covers wide">
+        {% for t in trades %}
+          <a href="/bundles/{{ t.id }}">
+            {% if t.komga_book_id %}<img src="/thumb/{{ t.komga_book_id }}" alt="" loading="lazy">{% elif t.cover_url %}<img src="{{ t.cover_url }}" alt="" loading="lazy">{% else %}<div class="outsidecover big" aria-hidden="true">{{ t.title[:1] }}</div>{% endif %}
+            <span><b>{{ t.title }}</b></span>
+            <span class="small muted">{{ t['items']|length }} issues{% if t.format %} · {{ FORMATS.get(t.format, ('', 'Komga file'))[1] }}{% endif %}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
     {% if not items %}
       <div class="card empty"><p class="muted">{% if totals.series %}Nothing matches.{% else %}Your collection fills in after the next sync.{% endif %}</p></div>
     {% elif p.view == 'covers' %}

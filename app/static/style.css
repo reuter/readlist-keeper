@@ -245,3 +245,21 @@ td .chip + .chip { margin-left: 4px; }
 .notescard .tip { margin: 0; }
 .suggest { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
 .notescard .tip + .suggest:first-of-type, .notescard > .suggest:first-child { border-top: 0; padding-top: 0; }
+
+/* adding books (stage 7) */
+.scanbtn { width: 100%; justify-content: center; padding: 16px; font-size: 16px; gap: 10px; cursor: pointer; }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.result { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; color: var(--text); }
+.result:hover { text-decoration: none; color: var(--text); border-color: var(--border2); }
+.result .chip { margin: 4px 4px 0 0; }
+.cover.xs { width: 44px; }
+.formats { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.formats legend { margin-bottom: 8px; }
+.fmt { display: flex; gap: 10px; align-items: center; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.fmt:has(input:checked) { border-color: var(--amber); background: var(--hl); }
+.fmt.borrowed { border-style: dashed; }
+.fmt input { width: 18px; height: 18px; accent-color: var(--btn); }
+.notice.warn { background: var(--pchipbg); color: var(--pchipfg); }
+.picktiles label.tile { cursor: pointer; }
+.picktiles label.tile:has(input:checked) { background: var(--btn); color: var(--onamber); box-shadow: none; }
+.t.compact { min-width: 0; }
