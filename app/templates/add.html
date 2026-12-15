@@ -4,6 +4,17 @@
 {% block content %}
 <h1>Add a book</h1>
 {% if err %}<div class="card notice warn">{{ err }}</div>{% endif %}
+{% if base %}
+<form method="post" action="/add/scan" class="card" style="display: grid; gap: 10px">
+  <input type="hidden" name="base" value="{{ base }}">
+  <b>Got the main barcode{% if base_series %} — {{ base_series.series }}{% endif %}. Which issue is it?</b>
+  <span class="small muted">The small barcode beside it didn't read. Type the issue number from the cover, or the 5 small digits.</span>
+  <div class="add">
+    <input name="issue" inputmode="numeric" placeholder="Issue #, e.g. 115" aria-label="Issue number" style="flex: 1; min-width: 140px" autofocus>
+    <button class="btn primary">Continue</button>
+  </div>
+</form>
+{% endif %}
 
 <div class="row" style="align-items: flex-start">
   <section class="card grow" style="flex-basis: 320px">

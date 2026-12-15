@@ -1,3 +1,4 @@
+import re
 from urllib.parse import urlencode
 import json
 import threading
@@ -155,7 +156,7 @@ def _redir(path: str, **query) -> RedirectResponse:
 
 
 @app.get("/add", response_class=HTMLResponse)
-def add_page(request: Request, q: str = "", err: str = ""):
+def add_page(request: Request, q: str = "", err: str = "", base: str = ""):
     local, cv, cv_err = [], None, None
     if q.strip():
         local = library.local_search(q)
@@ -167,12 +168,20 @@ def add_page(request: Request, q: str = "", err: str = ""):
     keys = [r["key"] for r in local]
     have = ownership.copies_by_issue(keys)
     return templates.TemplateResponse(request, "add.html", {
-        "q": q, "local": local, "cv": cv, "cv_err": cv_err, "cv_on": comicvine.enabled(), "err": err, "have": have})
+        "q": q, "local": local, "cv": cv, "cv_err": cv_err, "cv_on": comicvine.enabled(), "err": err, "have": have,
+        "base": re.sub(r"\D", "", base), "base_series": library.upc_series(re.sub(r"\D", "", base)) if base else None})
 
 
 @app.post("/add/scan")
-async def add_scan(photo: UploadFile | None = File(None), code: str = Form("")):
+async def add_scan(photo: UploadFile | None = File(None), code: str = Form(""), base: str = Form(""),
+                   issue: str = Form("")):
     codes = []
+    if base.strip() and issue.strip():
+        n = re.sub(r"\D", "", issue)
+        if not n:
+            return _redir("/add", err="Type the issue number, e.g. 115.", base=base)
+        # either the 5 small digits (issue, cover, printing) or just the issue number
+        code = base.strip() + (n if len(n) == 5 else f"{int(n):03d}11")
     try:
         if code.strip():
             codes = [code.strip()]
@@ -189,8 +198,7 @@ async def add_scan(photo: UploadFile | None = File(None), code: str = Form("")):
     if info["kind"] != "upc":
         return _redir("/add", err=f"That barcode ({info['code']}) isn't a comic or book barcode.")
     if not info["issue"]:
-        return _redir("/add", err=f"Found the main barcode ({info['code']}) but not the small 5-digit one beside it "
-                                f"that gives the issue number. Try another photo, or type all the digits.")
+        return _redir("/add", base=info["base"])
     known = library.upc_series(info["base"])
     if known:
         sid = f"cv:{known['cv_series_id']}" if known["cv_series_id"] else known["komga_series_id"]
