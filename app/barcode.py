@@ -10,6 +10,14 @@ except ImportError:   # the app still works without scanning
     zxingcpp = None
 
 
+def _formats():
+    """EAN/UPC formats; the name differs between zxing-cpp versions."""
+    F = zxingcpp.BarcodeFormat
+    if hasattr(F, "EANUPC"):
+        return F.EANUPC
+    return F.EAN13 | F.EAN8 | F.UPCA | F.UPCE
+
+
 def read(photo: bytes) -> list[str]:
     """All EAN/UPC codes found, with the 5-digit add-on appended when present (18 digits)."""
     if zxingcpp is None:
@@ -19,10 +27,11 @@ def read(photo: bytes) -> list[str]:
         img.thumbnail((2400, 2400))
     found = []
     for attempt in (img, ImageOps.autocontrast(img)):
-        for r in zxingcpp.read_barcodes(attempt, formats=zxingcpp.BarcodeFormat.EANUPC,
+        for r in zxingcpp.read_barcodes(attempt, formats=_formats(),
                                         ean_add_on_symbol=zxingcpp.EanAddOnSymbol.Read):
-            if r.text not in found:
-                found.append(r.text)
+            text = re.sub(r"\D", "", r.text)   # some versions put a space before the add-on
+            if text and text not in found:
+                found.append(text)
         if any(len(t) >= 17 for t in found):
             break
     # prefer the read that includes the add-on
