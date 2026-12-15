@@ -68,6 +68,12 @@ Nothing is fetched on a schedule, and the site's `/api/` is never used.
 - **Search** finds issues in your lists, Komga and things you added before. With a free [ComicVine API key](https://comicvine.gamespot.com/api/) (`COMICVINE_API_KEY`) it finds any comic, and you can tick issues off a whole series at once.
 - Photos are read on the server and not kept. Taking a photo works over plain http; live camera scanning would need https.
 
+### League of Comic Geeks
+Collection → **League of Comic Geeks** swaps files with League of Comic Geeks' **Comics → Bulk Import / Export** page (there's no API, so it's an upload or download now and then):
+- **From League of Comic Geeks**: upload their export. Issues you own there count as owned here, so Mylar won't download them; issues marked read there are marked read here, and in Komga. You see what will change before anything does.
+- **To League of Comic Geeks**: download what you've read or own here (Komga, Kindle, shelf…) and import it there with the *League of Comic Geeks (Default)* format. **New since** sends only what changed since your last download.
+- Issues are matched on series name, start year and issue number. Wish-list rows, trades and comics that aren't in Komga or your lists are left alone, and anything that came from League of Comic Geeks isn't sent back.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 
