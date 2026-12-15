@@ -263,3 +263,4 @@ td .chip + .chip { margin-left: 4px; }
 .picktiles label.tile { cursor: pointer; }
 .picktiles label.tile:has(input:checked) { background: var(--btn); color: var(--onamber); box-shadow: none; }
 .t.compact { min-width: 0; }
+.strip i.notowned { background: transparent; box-shadow: inset 0 0 0 1.5px var(--empty); }

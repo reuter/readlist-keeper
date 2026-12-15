@@ -135,6 +135,7 @@ def ensure_item(info: dict):
                   "VALUES (?,?,?,?,?,?,?,?)",
                   (key, info.get("series"), info.get("number"), volume,
                    info.get("year"), info.get("cv_series_id"), info.get("cover"), db.now()))
+    series_info(info.get("cv_series_id"))
 
 
 def _series_year(c, cv_series_id) -> str | None:
@@ -152,6 +153,41 @@ def _series_year(c, cv_series_id) -> str | None:
         except Exception:
             return None
     return None
+
+
+def series_info(cv_series_id, fetch: bool = True):
+    """Name, publisher and issue count of a ComicVine series, saved so pages don't need ComicVine."""
+    if not cv_series_id or not str(cv_series_id).isdigit():
+        return None
+    with db.conn() as c:
+        row = c.execute("SELECT * FROM series_info WHERE cv_series_id=?", (cv_series_id,)).fetchone()
+    if row or not fetch or not comicvine.enabled():
+        return row
+    try:
+        v = comicvine.volume(cv_series_id)
+    except Exception:
+        return None
+    with db.conn() as c:
+        c.execute("INSERT OR REPLACE INTO series_info VALUES (?,?,?,?,?,?,?)",
+                  (cv_series_id, v["series"], str(v["year"] or ""), v["publisher"], v["count"], v["cover"], db.now()))
+        return c.execute("SELECT * FROM series_info WHERE cv_series_id=?", (cv_series_id,)).fetchone()
+
+
+def fill_series_info(limit: int = 20) -> int:
+    """Look up series you have issues of outside Komga that haven't been looked up yet (a few per sync)."""
+    if not comicvine.enabled():
+        return 0
+    with db.conn() as c:
+        ids = [r[0] for r in c.execute(
+            "SELECT DISTINCT cv_series_id FROM items WHERE cv_series_id IS NOT NULL AND cv_series_id NOT IN "
+            "(SELECT cv_series_id FROM series_info) UNION SELECT DISTINCT e.cv_series_id FROM entries e "
+            "JOIN copies cp ON cp.issue_key=e.cv_issue_id WHERE e.cv_series_id IS NOT NULL AND e.cv_series_id NOT IN "
+            "(SELECT cv_series_id FROM series_info)")]
+    done = 0
+    for cid in ids[:limit]:
+        if series_info(cid):
+            done += 1
+    return done
 
 
 def upc_series(base: str):
