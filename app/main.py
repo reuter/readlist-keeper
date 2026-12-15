@@ -1,3 +1,4 @@
+import time
 import re
 from urllib.parse import urlencode
 import json
@@ -10,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import isbn as isbn_lib
+from . import locg
 from . import barcode, catalog, cbl, cbro, collection, comicvine, compose, covers, db, library, ownership, sync
 from .config import settings
 from .komga import Komga
@@ -368,6 +370,62 @@ def bundle_add_issues(bundle_id: int, series_id: str = Form(...), from_n: str = 
     _wake()
     db.log(f"{b['title']}: added {len(keys)} issues")
     return RedirectResponse(f"/bundles/{bundle_id}", status_code=303)
+
+
+# ---------------- League of Comic Geeks import / export files (stage 8) ----------------
+
+@app.get("/locg", response_class=HTMLResponse)
+def locg_page(request: Request, msg: str = "", err: str = ""):
+    last = db.kv_get("locg_last_export")
+    return templates.TemplateResponse(request, "locg.html", {
+        "msg": msg, "err": err, "last": last, "count_all": len(locg.export_rows()),
+        "count_new": len(locg.export_rows(last)) if last else None, "plan": None, "ALL_FORMATS": ownership.FORMATS})
+
+
+@app.post("/locg/upload", response_class=HTMLResponse)
+async def locg_upload(request: Request, file: UploadFile = File(...)):
+    try:
+        rows = locg.read_file(await file.read(), file.filename or "")
+    except Exception as ex:
+        return _redir("/locg", err=f"Couldn't read that file: {str(ex)[:200]}")
+    db.kv_set("locg_pending", json.dumps(rows, default=str))
+    p = locg.plan(rows)
+    return templates.TemplateResponse(request, "locg.html", {
+        "msg": "", "err": "", "last": db.kv_get("locg_last_export"), "count_all": None, "count_new": None,
+        "plan": p, "filename": file.filename, "ALL_FORMATS": ownership.FORMATS})
+
+
+@app.post("/locg/apply")
+def locg_apply():
+    raw = db.kv_get("locg_pending")
+    if not raw:
+        return _redir("/locg", err="Upload the file again; nothing is waiting to import.")
+    p = locg.plan(json.loads(raw))
+    owned, read, errors = locg.apply(p, _set_read)
+    db.kv_set("locg_pending", "")
+    _restatus({x["key"] for x in p["own"] + p["read"]})
+    _wake()
+    db.log(f"League of Comic Geeks import: {owned} owned, {read} read" + (f", {len(errors)} failed" if errors else ""),
+           "warn" if errors else "info")
+    for e in errors[:20]:
+        db.log(f"League of Comic Geeks import: {e}", "warn")
+    msg = f"Imported: {owned} marked owned, {read} marked read."
+    return _redir("/locg", **({"msg": msg} if not errors else {"err": msg + f" {len(errors)} couldn't be marked read; see Activity."}))
+
+
+@app.get("/locg/export.{ext}")
+def locg_export(ext: str, new: int = 0):
+    since = db.kv_get("locg_last_export") if new else None
+    rows = locg.export_rows(since)
+    stamp = time.strftime("%Y-%m-%d")
+    db.kv_set("locg_last_export", db.now())
+    db.log(f"League of Comic Geeks export: {len(rows)} issues{' (new since last time)' if since else ''}")
+    if ext == "csv":
+        return Response(locg.export_csv(rows), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="readlist-keeper-for-comicgeeks-{stamp}.csv"'})
+    return Response(locg.export_xlsx(rows),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="readlist-keeper-for-comicgeeks-{stamp}.xlsx"'})
 
 
 # ---------------- notes from comicbookreadingorders.com (stage 6) ----------------

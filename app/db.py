@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS items (
     issue_key TEXT PRIMARY KEY, series TEXT, number TEXT, volume TEXT, year TEXT, cv_series_id TEXT,
     cover_url TEXT, created TEXT
 );
+CREATE TABLE IF NOT EXISTS locg_in (issue_key TEXT PRIMARY KEY, created TEXT);
 CREATE TABLE IF NOT EXISTS series_info (
     cv_series_id TEXT PRIMARY KEY, name TEXT, year TEXT, publisher TEXT, count INTEGER, cover TEXT, checked TEXT
 );

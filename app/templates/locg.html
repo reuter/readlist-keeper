@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% set nav = 'collection' %}
+{% block title %}League of Comic Geeks · Readlist Keeper{% endblock %}
+{% block content %}
+<a class="small" href="/collection">← Collection</a>
+<h1>League of Comic Geeks</h1>
+<p class="muted" style="margin-top: -6px; max-width: 760px">League of Comic Geeks keeps your whole collection; this app keeps Komga, Mylar and your reading lists. Swap files now and then to keep them in step. Both use League of Comic Geeks' <b>Comics → Bulk Import / Export</b> page.</p>
+{% if msg %}<div class="card notice">{{ msg }}</div>{% endif %}
+{% if err %}<div class="card notice warn">{{ err }}</div>{% endif %}
+
+{% if plan %}
+<section class="card" style="display: grid; gap: 14px">
+  <div>
+    <div class="eyebrow">{{ filename }} · {{ plan.rows }} rows</div>
+    <h2 style="margin-top: 4px">Here's what importing would do</h2>
+  </div>
+  <div class="row" style="gap: 12px">
+    <div class="stat" style="flex: 1 1 150px"><b>{{ plan.own|length }}</b><span>marked owned here, so Mylar won't download them</span></div>
+    <div class="stat" style="flex: 1 1 150px"><b>{{ plan.read|length }}</b><span>marked read (Komga ones in Komga too)</span></div>
+    <div class="stat" style="flex: 1 1 150px"><b>{{ plan.same }}</b><span>already up to date</span></div>
+    <div class="stat" style="flex: 1 1 150px"><b>{{ plan.unmatched|length }}</b><span>not here, left alone</span></div>
+  </div>
+  {% if plan.own or plan.read %}
+  <details{% if (plan.own|length) + (plan.read|length) <= 12 %} open{% endif %}>
+    <summary class="small">Show the changes</summary>
+    <ul class="small" style="margin: 8px 0 0; padding-left: 18px; columns: 2 260px">
+      {% for x in plan.own %}<li>{{ x.title }} — owned ({{ ALL_FORMATS[x.format][1] }})</li>{% endfor %}
+      {% for x in plan.read %}<li>{{ x.title }} — read</li>{% endfor %}
+    </ul>
+  </details>
+  <form method="post" action="/locg/apply"><button class="btn primary">Import these changes</button> <a class="btn" href="/locg">Cancel</a></form>
+  {% else %}
+  <p style="margin: 0">Nothing to change: everything that matches is already up to date. <a href="/locg">Back</a></p>
+  {% endif %}
+  {% if plan.unmatched %}
+  <details>
+    <summary class="small muted">{{ plan.unmatched|length }} not matched (not in Komga or your reading lists, so this app doesn't need them)</summary>
+    <ul class="small muted" style="margin: 8px 0 0; padding-left: 18px; columns: 2 260px">
+      {% for u in plan.unmatched[:300] %}<li>{{ u.title }} — {{ u.why }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% else %}
+<div class="row" style="align-items: stretch">
+  <section class="card grow" style="flex-basis: 340px; display: grid; gap: 12px; align-content: start">
+    <h2>From League of Comic Geeks</h2>
+    <ol class="small" style="margin: 0; padding-left: 18px; line-height: 1.7">
+      <li>On League of Comic Geeks: <b>Comics → Bulk Import / Export</b>, then export.</li>
+      <li>Choose the file here. You'll see what would change before anything does.</li>
+    </ol>
+    <form method="post" action="/locg/upload" enctype="multipart/form-data" class="add">
+      <input type="file" name="file" accept=".xlsx,.csv" required aria-label="League of Comic Geeks export">
+      <button class="btn primary">Check file</button>
+    </form>
+    <p class="small muted" style="margin: 0">Owned there → owned here (no download). Read there → read here. Wish list and comics not in Komga or your lists are ignored.</p>
+  </section>
+  <section class="card grow" style="flex-basis: 340px; display: grid; gap: 12px; align-content: start">
+    <h2>To League of Comic Geeks</h2>
+    <ol class="small" style="margin: 0; padding-left: 18px; line-height: 1.7">
+      <li>Download a file of what you've read or own here (Komga, Kindle, shelf…).</li>
+      <li>On League of Comic Geeks: <b>Comics → Bulk Import / Export</b>, import it with the <b>League of Comic Geeks (Default)</b> format.</li>
+    </ol>
+    <div class="add">
+      {% if count_new is not none %}<a class="btn primary" href="/locg/export.xlsx?new=1">New since {{ last|when }} ({{ count_new }})</a>{% endif %}
+      <a class="btn {{ 'primary' if count_new is none }}" href="/locg/export.xlsx">Everything ({{ count_all }})</a>
+      <a class="small" href="/locg/export.csv{{ '?new=1' if count_new is not none }}">CSV instead</a>
+    </div>
+    <p class="small muted" style="margin: 0">Things that came from League of Comic Geeks aren't sent back.</p>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
