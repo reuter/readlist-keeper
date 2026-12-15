@@ -298,6 +298,13 @@ def run_sync(force_refresh: bool = False):
         db.kv_set("komga_books", len(books))
         db.kv_set("komga_books_with_cv", len(index.by_cv))
         _library_stats(books)
+        try:
+            from . import library
+            n = library.fill_series_info()
+            if n:
+                db.log(f"Looked up {n} series on ComicVine")
+        except Exception as ex:
+            db.log(f"ComicVine series lookup failed: {ex}", "warn")
         db.log(f"Sync done in {time.time() - started:.0f}s — {len(books)} books in Komga, "
                f"{len(index.by_cv)} with ComicVine IDs")
     except Exception as ex:

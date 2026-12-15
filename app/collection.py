@@ -45,6 +45,10 @@ def outside_series() -> list[dict]:
             part = kl[i:i + 500]
             ents += c.execute(f"SELECT * FROM entries WHERE cv_issue_id IN ({','.join('?' * len(part))}) "
                               f"AND cv_series_id IS NOT NULL", part).fetchall()
+        added = c.execute("SELECT * FROM items").fetchall()
+    ents = list(ents) + [{"cv_series_id": it["cv_series_id"] or f"name:{it['series']}", "series": it["series"],
+                          "volume": it["volume"], "year": it["year"], "cv_issue_id": it["issue_key"], "number": it["number"],
+                          "list_id": None} for it in added if it["issue_key"] in keys]
     groups = defaultdict(lambda: {"issues": {}, "lists": set()})
     for e in ents:
         if e["cv_series_id"] in in_komga:
@@ -52,19 +56,25 @@ def outside_series() -> list[dict]:
         g = groups[e["cv_series_id"]]
         g["name"], g["year"] = e["series"], e["volume"] or e["year"]
         g["issues"][e["cv_issue_id"]] = e["number"]
-        g["lists"].add(e["list_id"])
+        if e["list_id"]:
+            g["lists"].add(e["list_id"])
+    from . import library
     out = []
     for cvid, g in groups.items():
+        info = library.series_info(cvid, fetch=False)
         issue_keys = list(g["issues"])
         read = sum(1 for k in issue_keys if k in reads)
         created = min((cp["created"] for k in issue_keys for cp in copies.get(k, [])), default=None)
         last = max((reads[k] for k in issue_keys if k in reads), default=None)
         cells = sorted(({"n": g["issues"][k], "cls": "read" if k in reads else "unread"} for k in issue_keys),
                        key=lambda x: _num(x["n"]))
+        if info and info["count"] and info["count"] > len(cells):   # the rest of the run, not owned
+            cells += [{"n": "", "cls": "notowned"} for _ in range(info["count"] - len(cells))]
         out.append({
-            "id": f"cv:{cvid}", "title": g["name"], "title_sort": g["name"], "publisher": "", "year": g["year"],
+            "id": f"cv:{cvid}", "title": g["name"], "title_sort": g["name"],
+            "publisher": info["publisher"] if info else "", "year": (info["year"] if info else None) or g["year"],
             "summary": "", "books_count": len(issue_keys), "read_count": read, "unread_count": len(issue_keys) - read,
-            "in_progress_count": 0, "total_count": None, "cv_volume_id": cvid, "created": created,
+            "in_progress_count": 0, "total_count": info["count"] if info else None, "cv_volume_id": cvid, "created": created,
             "last_read": last, "outside": True, "cells": cells, "lists": len(g["lists"]),
         })
     return out
@@ -146,8 +156,12 @@ def collection(q: str = "", status: str = "all", inlist: bool = False, publisher
             n_lists = len(lists_using[r["id"]])
         items.append({"s": r, "cells": cells[:120], "more": max(0, len(cells) - 120), "lists": n_lists,
                       "pct": round(100 * r["read_count"] / r["books_count"]) if r["books_count"] else 0})
+    trades = [b for b in covers.all_bundles().values() if b["kind"] == "collection"]
+    if ql:
+        trades = [b for b in trades if ql in (b["title"] or "").lower()]
+    trades.sort(key=lambda b: (b["title"] or "").lower())
     return {"items": items, "total": total, "page": page, "pages": max(1, -(-total // PAGE_SIZE)),
-            "totals": totals, "publishers": publishers, "counts": counts}
+            "totals": totals, "publishers": publishers, "counts": counts, "trades": trades}
 
 
 def series_detail(series_id: str) -> dict | None:
@@ -156,6 +170,10 @@ def series_detail(series_id: str) -> dict | None:
         if not s:   # nothing owned yet, but the series may still be in a reading list
             with db.conn() as c:
                 e = c.execute("SELECT * FROM entries WHERE cv_series_id=? LIMIT 1", (series_id[3:],)).fetchone()
+            if not e:
+                with db.conn() as c:
+                    e = c.execute("SELECT series, volume, year FROM items WHERE cv_series_id=? LIMIT 1",
+                                  (series_id[3:],)).fetchone()
             if not e:
                 return None
             s = {"id": series_id, "title": e["series"], "year": e["volume"] or e["year"], "publisher": "",
@@ -228,6 +246,47 @@ def series_detail(series_id: str) -> dict | None:
             cls, lbl = "missing", "Missing"
         tiles.append({"n": e["number"], "sort": _num(e["number"]), "entry": e, "key": key,
                       "copies": have, "cls": cls, "label": lbl})
+    if cv_series:   # issues you added by search or scan that aren't in a list
+        with db.conn() as c:
+            ph = ",".join("?" * len(cv_series))
+            added = c.execute(f"SELECT * FROM items WHERE cv_series_id IN ({ph})", list(cv_series)).fetchall()
+        more = ownership.copies_by_issue([it["issue_key"] for it in added])
+        for it in added:
+            key = it["issue_key"]
+            if key in seen:
+                continue
+            seen.add(key)
+            have = more.get(key, [])
+            owned_have = [c for c in have if ownership.kind(c["format"]) != "borrowed"]
+            if key in read_else:
+                cls, lbl = "read", "Read"
+            elif owned_have:
+                cls, lbl = "other", ownership.FORMATS[owned_have[0]["format"]][1]
+            elif have:
+                cls, lbl = "borrowed", ownership.FORMATS[have[0]["format"]][1]
+            else:
+                cls, lbl = "missing", "Not owned"
+            tiles.append({"n": it["number"], "sort": _num(it["number"]), "item": it, "key": key,
+                          "copies": have, "cls": cls, "label": lbl})
+    cvid = s["cv_volume_id"] if series_id.startswith("cv:") else None
+    if cvid and str(cvid).isdigit():
+        from . import comicvine, library
+        info = library.series_info(cvid)
+        if info:
+            s = dict(s)
+            s["total_count"], s["publisher"] = info["count"], info["publisher"] or s.get("publisher", "")
+            s["year"] = info["year"] or s.get("year")
+        if comicvine.enabled():
+            try:
+                run = comicvine.volume_issues(cvid)
+            except Exception:
+                run = []
+            for i in run:
+                if i["cv_issue_id"] in seen:
+                    continue
+                seen.add(i["cv_issue_id"])
+                tiles.append({"n": i["number"], "sort": _num(i["number"]), "item": i, "key": i["cv_issue_id"],
+                              "copies": [], "cls": "missing", "label": "Not owned"})
     tiles.sort(key=lambda t: t["sort"])
     per_list = defaultdict(lambda: {"total": 0, "owned": 0, "read": 0, "name": "", "id": None})
     for e in entries:

@@ -8,7 +8,7 @@
 <section class="row" style="align-items: flex-start">
   {% if s.outside %}<div class="cover outsidecover big" style="width: 150px" aria-hidden="true">{{ s.title[:1] }}</div>{% else %}<img class="cover" style="width: 150px" src="/thumb/series/{{ s.id }}" alt="">{% endif %}
   <div class="grow" style="display: flex; flex-direction: column; gap: 10px; flex-basis: 420px">
-    <div class="eyebrow">{% if s.publisher %}{{ s.publisher }} · {% endif %}{% if s.year %}{{ s.year }} · {% endif %}{% if s.outside %}not in Komga · {{ s.books_count }} you have{% else %}{{ s.books_count }} in Komga{% if s.total_count %} of {{ s.total_count }}{% endif %}{% endif %}</div>
+    <div class="eyebrow">{% if s.publisher %}{{ s.publisher }} · {% endif %}{% if s.year %}{{ s.year }} · {% endif %}{% if s.outside %}not in Komga · {% if s.total_count %}you have {{ s.books_count }} of {{ s.total_count }} issues{% else %}{{ s.books_count }} you have{% endif %}{% else %}{{ s.books_count }} in Komga{% if s.total_count %} of {{ s.total_count }}{% endif %}{% endif %}</div>
     <h1 style="font-size: 38px">{{ s.title }}</h1>
     {% if s.summary %}<p class="summary">{{ s.summary }}</p>{% endif %}
     {% if not s.outside %}<div class="add">
@@ -19,7 +19,7 @@
     <div class="stat" style="border-top-color: var(--have)"><b>{{ s.books_count }}</b><span>{{ 'you have' if s.outside else 'in Komga' }}</span></div>
     <div class="stat" style="border-top-color: var(--read)"><b>{{ s.read_count }}</b><span>read</span></div>
     <div class="stat" style="border-top-color: var(--coming)"><b>{{ coming }}</b><span>on the way</span></div>
-    <div class="stat"><b>{{ missing }}</b><span>missing from your lists</span></div>
+    <div class="stat"><b>{{ missing }}</b><span>{{ "you don't have" if s.outside else "missing from your lists" }}</span></div>
   </div>
 </section>
 
@@ -63,6 +63,8 @@
       {% for t in tiles %}
         {% if t.book_id %}
           <a class="tile {{ t.cls }}" href="{{ komga_book_url(t.book_id) }}" target="_blank" rel="noopener" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %}">#{{ t.n }}<span>{{ t.label }}{% if t.copies %} +{{ t.copies|length }}{% endif %}</span></a>
+        {% elif t.item %}
+          <a class="tile {{ t.cls }}" href="/add/issue?key={{ t.key|urlencode }}" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %} — tap to change">#{{ t.n }}<span>{{ t.label }}{% if t.copies and t.cls == 'read' %} · {{ FORMATS.get(t.copies[0].format, ('', 'Owned'))[1] }}{% endif %}</span></a>
         {% else %}
           <a class="tile {{ t.cls }}" href="/lists/{{ t.entry.list_id }}#e{{ t.entry.id }}" title="#{{ t.n }}: {{ t.label }}{% for c in t.copies %} · {{ copy_chip(c) }}{% endfor %} — {{ t.entry.list_name }}">#{{ t.n }}<span>{{ t.label }}{% if t.copies and t.cls == 'read' %} · {{ FORMATS.get(t.copies[0].format, ('', 'Owned'))[1] }}{% endif %}</span></a>
         {% endif %}

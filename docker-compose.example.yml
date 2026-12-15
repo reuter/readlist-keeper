@@ -24,6 +24,8 @@ services:
       MYLAR_API_KEY: ${MYLAR_API_KEY}
       # MYLAR_PUBLIC_URL: https://mylar.example.com
 
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY:-}   # optional, free: comicvine.gamespot.com/api — lets "+ Add" find any comic
+
       KOMGA_PATH_PREFIX: ${KOMGA_PATH_PREFIX:-/data}   # library root as Komga sees it
       LOCAL_PATH_PREFIX: /comics
 

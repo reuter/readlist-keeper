@@ -47,6 +47,20 @@
       </div>
     </form>
 
+    {% if trades and page == 1 %}
+    <section>
+      <div class="section-head" style="margin-bottom: 10px"><h2 style="font-size: 18px">Trades & collections <span class="muted small">{{ trades|length }}</span></h2></div>
+      <div class="covers wide">
+        {% for t in trades %}
+          <a href="/bundles/{{ t.id }}">
+            {% if t.komga_book_id %}<img src="/thumb/{{ t.komga_book_id }}" alt="" loading="lazy">{% elif t.cover_url %}<img src="{{ t.cover_url }}" alt="" loading="lazy">{% else %}<div class="outsidecover big" aria-hidden="true">{{ t.title[:1] }}</div>{% endif %}
+            <span><b>{{ t.title }}</b></span>
+            <span class="small muted">{{ t['items']|length }} issues{% if t.format %} · {{ FORMATS.get(t.format, ('', 'Komga file'))[1] }}{% endif %}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
     {% if not items %}
       <div class="card empty"><p class="muted">{% if totals.series %}Nothing matches.{% else %}Your collection fills in after the next sync.{% endif %}</p></div>
     {% elif p.view == 'covers' %}
@@ -65,8 +79,8 @@
         {% if it.s.outside %}<div class="cover sm outsidecover" aria-hidden="true">{{ it.s.title[:1] }}</div>{% else %}<img class="cover sm" src="/thumb/series/{{ it.s.id }}" alt="" loading="lazy">{% endif %}
         <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
           <div><b class="display" style="font-size: 17px">{{ it.s.title }}</b>{% if it.s.outside %} <span class="tag">Not in Komga</span>{% endif %}
-            <span class="muted small">{% if it.s.year %}{{ it.s.year }} · {% endif %}{% if it.s.publisher %}{{ it.s.publisher }} · {% endif %}{{ it.s.books_count }} issue{{ 's' if it.s.books_count != 1 }}</span></div>
-          <div class="strip" aria-hidden="true">{% for c in it.cells %}<i class="{{ c.cls }}" title="#{{ c.n }}"></i>{% endfor %}{% if it.more %}<span class="small muted">+{{ it.more }}</span>{% endif %}</div>
+            <span class="muted small">{% if it.s.year %}{{ it.s.year }} · {% endif %}{% if it.s.publisher %}{{ it.s.publisher }} · {% endif %}{% if it.s.outside and it.s.total_count %}you have {{ it.s.books_count }} of {{ it.s.total_count }}{% else %}{{ it.s.books_count }} issue{{ 's' if it.s.books_count != 1 }}{% endif %}</span></div>
+          <div class="strip" aria-hidden="true">{% for c in it.cells %}<i class="{{ c.cls }}" title="{{ ('#' ~ c.n) if c.n else 'Not owned' }}"></i>{% endfor %}{% if it.more %}<span class="small muted">+{{ it.more }}</span>{% endif %}</div>
           <div class="small muted">{{ it.s.read_count }} read{% if it.s.in_progress_count %} · {{ it.s.in_progress_count }} in progress{% endif %}{% if it.lists %} · in {{ it.lists }} reading list{{ 's' if it.lists != 1 }}{% endif %}</div>
         </div>
         <div style="text-align: right; flex: none"><div class="display" style="font-size: 22px; font-weight: 800">{{ it.pct }}%</div><div class="small muted">read</div></div>

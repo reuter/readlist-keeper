@@ -36,6 +36,9 @@ class Settings:
     MYLAR_PUBLIC_URL = os.environ.get("MYLAR_PUBLIC_URL", "").rstrip("/")
     MYLAR_API_KEY = os.environ.get("MYLAR_API_KEY", "")
 
+    # --- Optional: ComicVine API key for searching all comics when adding books ---
+    COMICVINE_API_KEY = os.environ.get("COMICVINE_API_KEY", "")
+
     # --- Optional fallback: read ComicInfo.xml straight from the files ---
     # Mount your comics folder read-only into this container and tell us how Komga's
     # paths map to ours, e.g. KOMGA_PATH_PREFIX=/data  LOCAL_PATH_PREFIX=/comics

@@ -3,8 +3,10 @@
 {% block title %}{{ b.title }} · Readlist Keeper{% endblock %}
 {% block content %}
 <a class="small" href="javascript:history.back()">← Back</a>
+{% if err %}<div class="card notice warn">{{ err }}</div>{% endif %}
+{% if new %}<div class="card notice">Saved. Now tell it which issues it collects, so they count as owned{% if request.query_params.get('read') %} and read{% endif %}.</div>{% endif %}
 <section class="row" style="align-items: flex-start">
-  {% if tpb %}<img class="cover" src="/thumb/{{ tpb.id }}" alt="">{% endif %}
+  {% if tpb %}<img class="cover" src="/thumb/{{ tpb.id }}" alt="">{% elif b.cover_url %}<img class="cover" src="{{ b.cover_url }}" alt="">{% endif %}
   <div class="grow" style="display: flex; flex-direction: column; gap: 10px">
     <div class="eyebrow">Collection · {{ items|length }} issues{% if b.format %} · {{ ALL_FORMATS[b.format][0] }}{% endif %}</div>
     <h1>{{ b.title }}</h1>
@@ -21,8 +23,20 @@
 
 <div class="row" style="align-items: flex-start">
   <section class="grow">
+    <form method="post" action="/bundles/{{ b.id }}/issues" class="card bulk" style="margin-bottom: 14px">
+      <b>{{ 'Which issues does it collect?' if not items else 'Add more issues' }}</b>
+      <select name="series_id" class="select" aria-label="Series" required style="max-width: 320px">
+        <option value="">Series…</option>
+        {% for ch in series_choices %}<option value="{{ ch.id }}">{{ ch.label }} — {{ ch.detail }}</option>{% endfor %}
+      </select>
+      <label>from # <input name="from_n" style="width: 72px" aria-label="From issue"></label>
+      <label>to # <input name="to_n" style="width: 72px" aria-label="To issue"></label>
+      <label><input type="checkbox" name="mark_read" value="1" {{ 'checked' if request.query_params.get('read') }}> read</label>
+      <button class="btn small primary">Add</button>
+      {% if not cv_on %}<span class="small muted">Series from your lists, Komga and earlier adds. A ComicVine key adds every series.</span>{% endif %}
+    </form>
     <div class="section-head"><h2>Issues in this collection</h2></div>
-    <div class="tablewrap"><table class="t">
+    <div class="tablewrap"><table class="t compact">
       <thead><tr><th scope="col" style="width: 55%">Issue</th><th scope="col" style="width: 30%">Read</th><th scope="col" style="width: 15%"><span class="sr">Actions</span></th></tr></thead>
       <tbody>
       {% for i in items %}

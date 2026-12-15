@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% set nav = 'add' %}
+{% block title %}{{ vol.series }}{% endblock %}
+{% block content %}
+<a class="small" href="javascript:history.back()">← Back</a>
+<form method="post" action="/add/series" style="display: flex; flex-direction: column; gap: 16px">
+  <input type="hidden" name="cv" value="{{ vol.cv_series_id }}">
+  <section class="card" style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+    {% if vol.cover %}<img class="cover" style="width: 100px" src="{{ vol.cover }}" alt="">{% endif %}
+    <div style="flex: 1; min-width: 240px; display: grid; gap: 10px">
+      <div class="eyebrow">{{ vol.publisher }} · {{ vol.year }} · {{ issues|length }} issues</div>
+      <h1 style="font-size: 30px">{{ vol.series }}</h1>
+      <div class="add">
+        <select name="format" class="select" aria-label="How you have them" style="margin: 0">
+          {% for key, (name, short, kind) in FORMATS.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+          <option value="">Don't record a copy</option>
+        </select>
+        <input name="source" placeholder="Where? (optional)" aria-label="Where" style="width: 180px">
+        <label><input type="checkbox" name="read" value="1"> I've read them</label>
+        <button class="btn primary">Add ticked issues</button>
+      </div>
+      <div class="small"><a href="#" onclick="document.querySelectorAll('input[name=issue]').forEach(function(x){x.checked=true});return false">Tick all</a> · <a href="#" onclick="document.querySelectorAll('input[name=issue]').forEach(function(x){x.checked=false});return false">Untick all</a></div>
+    </div>
+  </section>
+  <div class="tiles picktiles">
+    {% for i in issues %}
+      <label class="tile {{ 'other' if have.get(i.cv_issue_id) else '' }}"><input type="checkbox" name="issue" value="{{ i.cv_issue_id }}" class="sr">#{{ i.number }}<span>{{ i.year }}{% if have.get(i.cv_issue_id) %} · have{% endif %}</span></label>
+    {% endfor %}
+  </div>
+</form>
+{% endblock %}

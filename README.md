@@ -61,6 +61,13 @@ Lists made from comicbookreadingorders.com ("WEB-CBRO") keep the order but drop 
 
 Nothing is fetched on a schedule, and the site's `/api/` is never used.
 
+### Adding books (+ Add)
+- **Scan a barcode**: on your phone, tap **Take a photo of the barcode**. Single issues use the cover barcode *and* the small 5-digit one beside it (that's where the issue number is). Trades and omnibuses use the ISBN on the back. If a photo won't read, type the digits instead.
+- The first time you scan a series, pick which series it is; after that, scans of that series go straight to the issue.
+- An ISBN looks the book up (Open Library, then Google Books) and creates a collection; then pick the issues it collects.
+- **Search** finds issues in your lists, Komga and things you added before. With a free [ComicVine API key](https://comicvine.gamespot.com/api/) (`COMICVINE_API_KEY`) it finds any comic, and you can tick issues off a whole series at once.
+- Photos are read on the server and not kept. Taking a photo works over plain http; live camera scanning would need https.
+
 ## Settings
 All settings are environment variables. See [`app/config.py`](app/config.py) for the full list with defaults.
 

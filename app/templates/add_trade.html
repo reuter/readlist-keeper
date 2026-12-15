@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% set nav = 'add' %}
+{% block title %}Add a trade{% endblock %}
+{% block content %}
+<a class="small" href="/add">← Add a book</a>
+{% if existing %}<div class="card notice">You already have this: <a href="/bundles/{{ existing.id }}">{{ existing.title }}</a>. Saving again adds another entry.</div>{% endif %}
+<form method="post" action="/add/trade" class="card" style="display: grid; gap: 14px; max-width: 760px">
+  <input type="hidden" name="isbn" value="{{ isbn }}">
+  <input type="hidden" name="cover" value="{{ found.cover if found else '' }}">
+  <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start">
+    {% if found and found.cover %}<img class="cover" style="width: 100px" src="{{ found.cover }}" alt="">{% endif %}
+    <div style="flex: 1; min-width: 220px">
+      <div class="eyebrow">ISBN {{ isbn }}{% if found %} · found on {{ found.source }}{% endif %}</div>
+      {% if not found %}<p class="muted">Couldn't look this ISBN up. Type the title below.</p>{% endif %}
+      <label class="small">Title<input name="title" value="{{ found.title if found else '' }}" required style="display: block; width: 100%; margin-top: 6px"></label>
+      {% if found and (found.publisher or found.date) %}<p class="small muted">{{ found.publisher }}{% if found.date %} · {{ found.date }}{% endif %}</p>{% endif %}
+    </div>
+  </div>
+  <fieldset class="formats">
+    <legend class="eyebrow">How do you have it?</legend>
+    {% for key in ('trade', 'omnibus', 'kindle', 'store', 'libby', 'hoopla') %}
+      <label class="fmt {{ copy_kind(key) }}"><input type="radio" name="format" value="{{ key }}" {{ 'checked' if key == 'trade' }}><span>{{ ALL_FORMATS[key][0] }}</span></label>
+    {% endfor %}
+  </fieldset>
+  <input name="source" placeholder="Where? (optional)" aria-label="Where">
+  <label><input type="checkbox" name="read" value="1"> I've read it</label>
+  <div><button class="btn primary">Save, then pick the issues it collects</button></div>
+</form>
+{% endblock %}

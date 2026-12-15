@@ -69,6 +69,16 @@ CREATE TABLE IF NOT EXISTS bundles (
     id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT, by_key TEXT, format TEXT, source TEXT,
     komga_book_id TEXT, last_tpb_read INTEGER, last_all_read INTEGER, created TEXT
 );
+CREATE TABLE IF NOT EXISTS items (
+    issue_key TEXT PRIMARY KEY, series TEXT, number TEXT, volume TEXT, year TEXT, cv_series_id TEXT,
+    cover_url TEXT, created TEXT
+);
+CREATE TABLE IF NOT EXISTS series_info (
+    cv_series_id TEXT PRIMARY KEY, name TEXT, year TEXT, publisher TEXT, count INTEGER, cover TEXT, checked TEXT
+);
+CREATE TABLE IF NOT EXISTS upc_series (
+    upc_base TEXT PRIMARY KEY, cv_series_id TEXT, series TEXT, volume TEXT, komga_series_id TEXT, created TEXT
+);
 CREATE TABLE IF NOT EXISTS list_notes (
     list_id INTEGER NOT NULL, issue_key TEXT NOT NULL, note TEXT, tags TEXT, PRIMARY KEY (list_id, issue_key)
 );
@@ -106,6 +116,9 @@ def init(path: str | None = None):
             c.execute("ALTER TABLE lists ADD COLUMN base_books TEXT")
         if "kind" not in lcols:
             c.execute("ALTER TABLE lists ADD COLUMN kind TEXT DEFAULT 'cbl'")
+        if "isbn" not in {r["name"] for r in c.execute("PRAGMA table_info(bundles)")}:
+            c.execute("ALTER TABLE bundles ADD COLUMN isbn TEXT")
+            c.execute("ALTER TABLE bundles ADD COLUMN cover_url TEXT")
         if "bundle_id" not in {r["name"] for r in c.execute("PRAGMA table_info(copies)")}:
             c.execute("ALTER TABLE copies ADD COLUMN bundle_id INTEGER")
 
