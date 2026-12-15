@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set nav = 'lists' %}
+{% block title %}Reading-order notes · {{ lst.name }}{% endblock %}
+{% block content %}
+<a class="small" href="/lists/{{ lst.id }}">← {{ lst.name }}</a>
+<h1>Notes from Comic Book Reading Orders</h1>
+<p class="muted" style="margin: 0; max-width: 760px">Lists made from comicbookreadingorders.com keep its order but not its notes: first appearances, alternate-universe tags, reading tips, and issues that can be read in place of others. This reads the page once, when you press the button, and adds those notes to matching issues. Nothing is fetched on a schedule.</p>
+{% if err %}<div class="card" style="color: var(--echipfg)">{{ err }}</div>{% endif %}
+<section class="card">
+  <form method="post" style="display: grid; gap: 10px; max-width: 760px">
+    <label class="small">Reading-order page
+      <input name="url" type="url" value="{{ url }}" required style="display: block; width: 100%; margin-top: 6px"></label>
+    <p class="small muted" style="margin: 0">Filled in from the list's name. If it's wrong, open the reading order on the site and paste its address here.</p>
+    <div class="add"><button class="btn primary">{{ 'Read the notes again' if st.fetched else 'Read the notes' }}</button>
+      <a class="btn ghost" href="{{ url }}" target="_blank" rel="noopener">Open the page ↗</a></div>
+  </form>
+</section>
+{% if st.fetched %}
+<section class="card">
+  <h2>Last read {{ st.fetched|when }}</h2>
+  <p class="small">{{ st.found }} issues on the page · notes added to {{ st.matched }} issues in your list{% if st.unmatched %} · {{ st.unmatched }} noted issues weren't in your list{% endif %}{% if st.tips %} · {{ st.tips|length }} reading tip{{ 's' if st.tips|length != 1 }}{% endif %}</p>
+  <form method="post" action="/lists/{{ lst.id }}/notes/clear"><button class="btn small ghost danger">Remove these notes</button></form>
+</section>
+{% endif %}
+{% endblock %}

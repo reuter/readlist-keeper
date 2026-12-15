@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import catalog, cbl, collection, compose, covers, db, ownership, sync
+from . import catalog, cbl, cbro, collection, compose, covers, db, ownership, sync
 from .config import settings
 from .komga import Komga
 
@@ -143,6 +143,83 @@ def lists_page(request: Request):
         used_in = {r[0]: r[1] for r in c.execute("SELECT child_list_id, COUNT(DISTINCT list_id) FROM list_parts GROUP BY child_list_id")}
     cards = [(l, sync.list_summary(l["id"])) for l in lists]
     return templates.TemplateResponse(request, "lists.html", {"cards": cards, "n_parts": n_parts, "used_in": used_in})
+
+
+# ---------------- notes from comicbookreadingorders.com (stage 6) ----------------
+
+def _notes_for(list_id: int) -> dict[str, dict]:
+    with db.conn() as c:
+        return {r["issue_key"]: {"note": r["note"], "tags": json.loads(r["tags"] or "[]")}
+                for r in c.execute("SELECT * FROM list_notes WHERE list_id=?", (list_id,))}
+
+
+def _cbro_state(list_id: int) -> dict:
+    st = json.loads(db.kv_get(f"cbro:{list_id}", "{}") or "{}")
+    if st.get("suggestions"):
+        covered = covers.covered_by()
+        st["suggestions"] = [g for g in st["suggestions"] if g["replaces_key"] not in covered]
+    return st
+
+
+@app.get("/lists/{list_id}/notes", response_class=HTMLResponse)
+def notes_page(request: Request, list_id: int):
+    with db.conn() as c:
+        lst = c.execute("SELECT * FROM lists WHERE id=?", (list_id,)).fetchone()
+    if not lst:
+        raise HTTPException(404)
+    st = _cbro_state(list_id)
+    return templates.TemplateResponse(request, "notes.html", {
+        "lst": lst, "st": st, "url": st.get("url") or cbro.guess_url(lst), "err": request.query_params.get("err")})
+
+
+@app.post("/lists/{list_id}/notes")
+def notes_fetch(list_id: int, url: str = Form(...)):
+    url = url.strip()
+    try:
+        parsed = cbro.parse(cbro.fetch(url))
+        res = cbro.match(list_id, parsed)
+    except Exception as ex:
+        db.log(f"Couldn't read notes from {url}: {ex}", "error")
+        return RedirectResponse(f"/lists/{list_id}/notes?err={str(ex)[:200]}", status_code=303)
+    if not parsed["items"]:
+        return RedirectResponse(f"/lists/{list_id}/notes?err=That page didn't have a reading order I could read. "
+                                f"Check the address, or tell me so the reader can be fixed.", status_code=303)
+    with db.conn() as c:
+        c.execute("DELETE FROM list_notes WHERE list_id=?", (list_id,))
+        c.executemany("INSERT OR REPLACE INTO list_notes(list_id, issue_key, note, tags) VALUES (?,?,?,?)",
+                      [(list_id, issue_key(n["entry"]), n["note"], json.dumps(n["tags"])) for n in res["notes"]])
+    db.kv_set(f"cbro:{list_id}", json.dumps({
+        "url": url, "fetched": db.now(), "tips": parsed["tips"], "found": res["found"],
+        "matched": res["matched"], "unmatched": res["unmatched"],
+        "suggestions": [{"by_key": issue_key(g["by"]), "by_label": label(g["by"]),
+                         "replaces_key": issue_key(g["replaces"]), "replaces_label": label(g["replaces"]),
+                         "note": g["note"]} for g in res["suggestions"]],
+    }))
+    db.log(f"Read {res['found']} issues from the reading-order page: {res['matched']} notes added"
+           + (f", {len(res['suggestions'])} substitute suggestion(s)" if res["suggestions"] else ""))
+    return RedirectResponse(f"/lists/{list_id}", status_code=303)
+
+
+@app.post("/lists/{list_id}/notes/clear")
+def notes_clear(list_id: int):
+    with db.conn() as c:
+        c.execute("DELETE FROM list_notes WHERE list_id=?", (list_id,))
+        c.execute("DELETE FROM kv WHERE k=?", (f"cbro:{list_id}",))
+    return RedirectResponse(f"/lists/{list_id}", status_code=303)
+
+
+@app.post("/lists/{list_id}/suggestions")
+def suggestion_act(list_id: int, replaces_key: str = Form(...), action: str = Form(...)):
+    st = json.loads(db.kv_get(f"cbro:{list_id}", "{}") or "{}")
+    g = next((x for x in st.get("suggestions", []) if x["replaces_key"] == replaces_key), None)
+    if g and action == "apply":
+        covers.add_substitute(g["replaces_key"], g["by_key"], g["by_label"])
+        _restatus({g["replaces_key"]})
+        db.log(f"{g['replaces_label']} is now covered by {g['by_label']} (from the reading-order notes)")
+        _wake()
+    st["suggestions"] = [x for x in st.get("suggestions", []) if x["replaces_key"] != replaces_key]
+    db.kv_set(f"cbro:{list_id}", json.dumps(st))
+    return RedirectResponse(f"/lists/{list_id}", status_code=303)
 
 
 # ---------------- events inside lists, combined lists (stage 5) ----------------
@@ -310,6 +387,7 @@ def list_page(request: Request, list_id: int, f: str = "all"):
         "copies": ownership.copies_by_issue([issue_key(e) for e in shown]), "s": sync.list_summary(list_id),
         "covered_map": covers.covered_by(), "subs_by": subs_by, "coll_map": colls,
         "list_names": _list_names(), "parts": compose.parts_of(list_id),
+        "notes": _notes_for(list_id), "cbro": _cbro_state(list_id),
         "labels": {issue_key(e): label(e) for e in ents}})
 
 

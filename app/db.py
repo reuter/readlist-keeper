@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS bundles (
     id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT, by_key TEXT, format TEXT, source TEXT,
     komga_book_id TEXT, last_tpb_read INTEGER, last_all_read INTEGER, created TEXT
 );
+CREATE TABLE IF NOT EXISTS list_notes (
+    list_id INTEGER NOT NULL, issue_key TEXT NOT NULL, note TEXT, tags TEXT, PRIMARY KEY (list_id, issue_key)
+);
 CREATE TABLE IF NOT EXISTS catalog_cache (path TEXT PRIMARY KEY, name TEXT, ids TEXT, fetched TEXT);
 CREATE TABLE IF NOT EXISTS list_parts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER NOT NULL, child_list_id INTEGER NOT NULL,
